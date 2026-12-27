@@ -1,11 +1,14 @@
-"""One small interface in front of two LLM providers.
+"""One small interface in front of the LLM providers.
 
-LLM_PROVIDER=ollama (default) or bedrock. Only the API uses this file; the
+LLM_PROVIDER=ollama (default), bedrock, or recorded: real answers saved earlier,
+for a demo server that has no model. Only the API uses this file; the
 worker never imports it.
 """
 
+import hashlib
 import json
 import os
+from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
@@ -19,6 +22,15 @@ class LLMError(Exception):
 
 class LLMTimeout(LLMError):
     pass
+
+
+class NotRecorded(LLMError):
+    """Only recorded answers are available, and this text has none."""
+
+
+def prompt_hash(system: str, schema: dict[str, Any]) -> str:
+    """Changes when the prompt or schema does, so an old recording is noticed."""
+    return hashlib.sha256((system + json.dumps(schema, sort_keys=True)).encode()).hexdigest()
 
 
 class LLMProvider(Protocol):
@@ -107,6 +119,28 @@ class BedrockProvider:
         return "".join(block.get("text", "") for block in blocks)
 
 
+class RecordedProvider:
+    """Replays what a real model answered. It never makes up an answer."""
+
+    name = "recorded"
+
+    def __init__(self, path: Path = Path(__file__).with_name("recorded_answers.json")):
+        recording = json.loads(path.read_text(encoding="utf-8"))
+        self.model, self.recorded_at = recording["model"], recording["recorded_at"]
+        self.prompt, self.answers = recording["prompt_sha256"], recording["answers"]
+
+    def generate(self, system, messages, schema) -> str:
+        english = json.loads(messages[0]["content"])["manager_text"]
+        attempt = len(messages) // 2  # a retry adds two messages
+        answers = self.answers.get(english, [])
+        if attempt >= len(answers):
+            raise NotRecorded(
+                "This hosted demo has no language model. Live conversion runs only in the "
+                "local version. Here you can use the example rules, which replay real "
+                f"output recorded from {self.model}. Nothing was saved.")
+        return answers[attempt]
+
+
 def get_provider() -> LLMProvider:
     """Build the provider that the environment asks for."""
     provider = os.environ.get("LLM_PROVIDER", "ollama")
@@ -125,4 +159,6 @@ def get_provider() -> LLMProvider:
             return BedrockProvider(model, timeout)
         except Exception as error:  # e.g. no AWS region configured
             raise LLMError(f"Bedrock: {type(error).__name__}: {error}") from error
-    raise LLMError(f"Unknown LLM_PROVIDER {provider!r}: use ollama or bedrock")
+    if provider == "recorded":
+        return RecordedProvider()
+    raise LLMError(f"Unknown LLM_PROVIDER {provider!r}: use ollama, bedrock or recorded")

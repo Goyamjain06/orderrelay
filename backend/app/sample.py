@@ -18,6 +18,15 @@ RULE = {
             "Send price increases above 5% for approval. "
             "Reject delays of more than 10 days.",
 }
+# Clickable in the hosted demo, with recorded model answers. The last one is
+# vague on purpose: the model should ask, not guess.
+EXAMPLES = (
+    RULE["text"],
+    "Accept deliveries up to 5 days late if the price and quantity are unchanged.",
+    "Accept price increases up to 8%. Reject anything more than 10 days late.",
+    "Send it to me if fewer than 90% of the units are available.",
+    "Accept small delays.",
+)
 DUE_IN_DAYS = 30
 
 

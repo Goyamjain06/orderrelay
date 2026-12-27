@@ -144,6 +144,9 @@ def test_provider_is_chosen_by_env(monkeypatch):
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     assert (get_provider().name, get_provider().model) == ("bedrock", "some-model")
 
+    monkeypatch.setenv("LLM_PROVIDER", "recorded")
+    assert (get_provider().name, get_provider().model) == ("recorded", "qwen3:8b")
+
     monkeypatch.setenv("LLM_PROVIDER", "other")
     with pytest.raises(LLMError, match="other"):
         get_provider()

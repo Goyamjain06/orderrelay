@@ -1,0 +1,23 @@
+{
+  "model": "qwen3:8b",
+  "provider": "ollama",
+  "recorded_at": "2026-12-27T11:23:03+00:00",
+  "prompt_sha256": "bfc0871f929bb06da8cf3f4cb86498125b2b872924eb41de1e24cca4df699cb3",
+  "answers": {
+    "Accept delays up to 3 days if the price is the same. Send price increases above 5% for approval. Reject delays of more than 10 days.": [
+      "{\"answer\": {\"result\": \"rule\", \"clauses\": [\n {\"id\": \"accept_late_same_price\", \"outcome\": \"auto_accept\", \"conditions\": [{\"field\": \"days_late\", \"operator\": \"lte\", \"value\": 3}, {\"field\": \"price_increase_percent\", \"operator\": \"eq\", \"value\": \"0\"}]},\n {\"id\": \"human_approval_price\", \"outcome\": \"human_approval\", \"conditions\": [{\"field\": \"price_increase_percent\", \"operator\": \"gt\", \"value\": \"5\"}]},\n {\"id\": \"reject_late\", \"outcome\": \"reject\", \"conditions\": [{\"field\": \"days_late\", \"operator\": \"gt\", \"value\": 10}]}\n]}}"
+    ],
+    "Accept deliveries up to 5 days late if the price and quantity are unchanged.": [
+      "{\"answer\": {\"result\": \"rule\", \"clauses\": [\n {\"id\": \"accept_late_unchanged\", \"outcome\": \"auto_accept\", \"conditions\": [\n   {\"field\": \"days_late\", \"operator\": \"lte\", \"value\": 5},\n   {\"field\": \"price_increase_percent\", \"operator\": \"eq\", \"value\": \"0\"},\n   {\"field\": \"units_short\", \"operator\": \"eq\", \"value\": 0}\n ]}]\n}}"
+    ],
+    "Accept price increases up to 8%. Reject anything more than 10 days late.": [
+      "{\"answer\": {\"result\": \"rule\", \"clauses\": [\n {\"id\": \"accept_price_increase\", \"outcome\": \"auto_accept\", \"conditions\": [{\"field\": \"price_increase_percent\", \"operator\": \"lte\", \"value\": \"8\"}]},\n {\"id\": \"reject_late\", \"outcome\": \"reject\", \"conditions\": [{\"field\": \"days_late\", \"operator\": \"gt\", \"value\": 10}]}]}}"
+    ],
+    "Send it to me if fewer than 90% of the units are available.": [
+      "{\"answer\": {\"result\": \"rule\", \"clauses\": [{\"id\": \"human_approval\", \"outcome\": \"human_approval\", \"conditions\": [{\"field\": \"units_short_percent\", \"operator\": \"gte\", \"value\": \"10\"}]}]}}"
+    ],
+    "Accept small delays.": [
+      "{\"answer\": {\"result\": \"clarification\", \"message\": \"What is considered a small delay? Please give a limit, for example, 'at most 3 days late'.\"}}"
+    ]
+  }
+}
