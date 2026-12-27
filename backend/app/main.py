@@ -4,16 +4,18 @@ from fastapi import FastAPI, HTTPException, Path, Query, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.ack_api import router as ack_router
 from app.convert import ConversionFailed
 from app.db import engine
 from app.decisions_api import router as decisions_router
 from app.llm import LLMError, LLMTimeout
 from app.rules_api import router as rules_router
-from app.schemas import INT8_MAX, OrderIn, ReplyIn
+from app.schemas import INT8_MAX, OrderIn, ReplyIn, money_text
 
 app = FastAPI(title="OrderRelay")
 app.include_router(rules_router)
 app.include_router(decisions_router)
+app.include_router(ack_router)
 
 
 def _llm_problem(status: int, what: str):
@@ -66,7 +68,7 @@ def get_order(order_id: str):
     if row is None:
         raise HTTPException(404, f"Order {order_id} not found")
     # Money leaves the API as a string too, so no client reads it as a float.
-    return {**row, "unit_price": str(row["unit_price"])}
+    return {**row, "unit_price": money_text(row["unit_price"])}
 
 
 @app.post("/replies", status_code=201)
@@ -116,7 +118,7 @@ def get_reply(message_id: str):
         ).mappings().first()
     if row is None:
         raise HTTPException(404, f"Reply {message_id} not found")
-    return {**row, "unit_price": str(row["unit_price"])}
+    return {**row, "unit_price": money_text(row["unit_price"])}
 
 
 @app.get("/failed-replies")
@@ -134,7 +136,7 @@ def list_failed_replies(limit: Annotated[int, Query(ge=1, le=500)] = 100):
         ).mappings().all()
     return {
         "total": total,
-        "replies": [{**row, "unit_price": str(row["unit_price"])} for row in rows],
+        "replies": [{**row, "unit_price": money_text(row["unit_price"])} for row in rows],
     }
 
 

@@ -1,0 +1,55 @@
+"""The change order an ERP would need for the accepted changes. Pure.
+
+Only a preview: nothing is sent anywhere. Field names follow the documented
+mapping from the acknowledgment to the changePurchaseOrder service.
+"""
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+LABEL = "Preview, not connected to an ERP"
+
+
+def preview(message: Mapping[str, Any], lines: Sequence[Mapping[str, Any]]) -> dict | None:
+    """None when no accepted line changes the purchase order."""
+    entries = [entry for line in lines if (entry := _entry(line))]
+    if not entries:
+        return None
+    order = {"OrderNumber": message["po_number"]}
+    if message["supplier_order_number"]:
+        order["SupplierOrderNumber"] = message["supplier_order_number"]
+    order["ChangeOrderDescription"] = message["header_reason"] or "Change to the Order"
+    order["ChangeOrderInitiatingParty"] = "SUPPLIER"
+    order["PurchaseOrderEntryLine"] = entries
+    return {
+        "label": LABEL,
+        "filled_in_by_erp": ["SoldToLegalEntityId", "ScheduleNumber"],
+        "changePurchaseOrder": order,
+    }
+
+
+def _entry(line: Mapping[str, Any]) -> dict[str, Any] | None:
+    accepted = line["outcome"] == "auto_accept" or line["action"] == "approve"
+    differences = line["differences"] or {}
+    # Lines the engine never compared (a backorder, say) have no simple change,
+    # and the mapping has no field for a different item.
+    if not accepted or not differences.get("item_matches"):
+        return None
+
+    changes, schedule = {}, {}
+    if line["unit_price"] != line["o_unit_price"]:
+        changes["Price"] = str(line["unit_price"])
+    if line["quantity"] != line["o_quantity"]:
+        changes["Quantity"] = schedule["Quantity"] = line["quantity"]
+    if line["delivery_date"] != line["o_delivery_date"]:
+        schedule["PromisedDeliveryDate"] = line["delivery_date"].isoformat()
+    if not changes and not schedule:
+        return None
+
+    reasons = [ack["AcknowledgmentReason"] for ack in line["acknowledgments"]
+               if "AcknowledgmentReason" in ack]
+    common = {"ChangeReason": "; ".join(reasons) or "Not Provided", "Action": "CHANGE"}
+    entry = {"LineNumber": line["line_number"], **changes, **common}
+    if schedule:
+        entry["PurchaseOrderEntrySchedule"] = {**schedule, **common}
+    return entry

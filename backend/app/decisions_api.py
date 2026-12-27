@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Connection, text
 
 from app.db import engine
-from app.schemas import INT8_MAX, Text
+from app.schemas import INT8_MAX, Text, money_text
 
 router = APIRouter(tags=["decisions"])
 
@@ -24,13 +24,15 @@ SELECT_DECISIONS = """
            o.order_id IS NOT NULL AS order_found, o.item AS o_item,
            o.quantity AS o_quantity, o.unit_price AS o_unit_price,
            o.delivery_date AS o_delivery_date,
-           h.action, h.reviewer, h.note, h.created_at AS reviewed_at
+           h.action, h.reviewer, h.note, h.created_at AS reviewed_at,
+           l.acknowledgments, l.detail
     FROM decisions d
     JOIN audit_log a ON a.decision_id = d.id
     JOIN replies r ON r.id = d.reply_id
     LEFT JOIN orders o ON o.order_id = r.order_id
     LEFT JOIN rules ON rules.id = a.rule_id
     LEFT JOIN human_reviews h ON h.decision_id = d.id
+    LEFT JOIN ack_lines l ON l.reply_id = r.id
 """
 WAITING = "d.outcome = 'human_approval' AND h.id IS NULL"
 
@@ -131,7 +133,7 @@ def _show(row) -> dict[str, Any]:
     order = {name: row[f"o_{name}"] for name in fields} if row["order_found"] else None
     for side in (reply, order):
         if side:  # money is always sent as text
-            side["unit_price"] = str(side["unit_price"])
+            side["unit_price"] = money_text(side["unit_price"])
     review = None
     if row["action"]:
         review = {name: row[name] for name in ("action", "reviewer", "note", "reviewed_at")}
@@ -139,6 +141,7 @@ def _show(row) -> dict[str, Any]:
         **{name: row[name] for name in (
             "decision_id", "message_id", "order_id", "outcome", "reason", "decided_at",
             "rule_id", "rule_version", "rule_name", "matched_rules", "differences",
+            "acknowledgments", "detail",
         )},
         "order": order, "reply": reply, "review": review,
     }
