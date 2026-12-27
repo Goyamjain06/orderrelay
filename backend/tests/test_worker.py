@@ -1,7 +1,9 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from app.db import engine
 from app.fake_data import generate, load
@@ -67,6 +69,15 @@ def test_a_reply_claimed_by_one_worker_is_skipped_by_another():
             conn.execute(text("SELECT pg_advisory_unlock_all()"))
 
 
+def test_a_claimed_reply_is_row_locked():
+    load([ORDER], [REPLY])
+    with engine.connect() as worker, engine.connect() as other:
+        _claim(worker)
+        with pytest.raises(OperationalError, match="could not obtain lock"):
+            other.execute(text("SELECT 1 FROM replies FOR UPDATE NOWAIT"))
+        worker.execute(text("SELECT pg_advisory_unlock_all()"))
+
+
 def test_two_workers_never_decide_the_same_reply(start_worker):
     first, second = start_worker(), start_worker()
     orders, replies, _ = generate(500, seed=42)
@@ -80,4 +91,6 @@ def test_two_workers_never_decide_the_same_reply(start_worker):
     assert first.decided() and second.decided()
     assert len(first.decided()) + len(second.decided()) == 500
     assert set(first.decided()).isdisjoint(second.decided())
-    assert "worker error" not in first.log() + second.log()
+    for log in (first.log(), second.log()):
+        assert "worker error" not in log
+        assert "failed for" not in log

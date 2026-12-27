@@ -158,4 +158,5 @@ def test_no_lock_is_left_behind(bad_messages):
     load([ORDER], [REPLY, {**REPLY, "message_id": "MSG-2"}])
     while worker.process_next():
         pass
-    assert count("pg_locks", "locktype = 'advisory'") == 0
+    in_this_db = "(SELECT oid FROM pg_database WHERE datname = current_database())"
+    assert count("pg_locks", f"locktype = 'advisory' AND database = {in_this_db}") == 0
