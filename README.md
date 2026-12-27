@@ -28,7 +28,7 @@ It is a learning project. It is **not connected to any ERP** and is not affiliat
 
 ## Purchase order acknowledgments (XML)
 
-`POST /acknowledgments` accepts a message modelled on Oracle's public documentation for the "Oracle Purchase Order Acknowledgment Inbound Transformation V2" (release 26C). See [the sample](samples/acknowledgment.xml).
+`POST /acknowledgments` accepts a message modelled on Oracle's public documentation for the "Oracle Purchase Order Acknowledgment Inbound Transformation V2" (release 26D). See [the sample](samples/acknowledgment.xml).
 
 | The supplier sends | Result |
 |---|---|
@@ -41,11 +41,50 @@ It is a learning project. It is **not connected to any ERP** and is not affiliat
 - **Safe parsing:** every DOCTYPE and entity is refused. The limit is 1 MB and 1,000 lines.
 - **Change order preview:** accepted changes are shown as the change order an ERP would need. It is only a preview and nothing is sent.
 - **Different from the documentation:** an unclear message is documented as "Skipped". Here a person sees the affected lines instead.
+- **Price given twice:** if a line has a price under both a line change and a price change, the price change wins, as documented under [Line Changes](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/line-changes-0.html).
 - **Message ID:** it comes in our own `X-Message-ID` HTTP header, because we found no such field documented for this message.
 
-**Not handled:** split schedules (several dates or quantities per line), splitting a partial backorder, ship dates and Buyer Managed Transport, currencies, unit conversion, fractional quantities, prices with more than 2 decimals, supplier-specific codes, and PO revisions. Every answer is compared with the PO as first issued. Dates are used as written, without time zone conversion.
+### When the supplier answers again
 
-Field names, code lists and rules come from these pages: [message definition](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/oracle-b2b-purchase-order-acknowledgment-inbound-transformation-v2.html), [codes](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/acknowledgment-codes-0.html), [skipped messages](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/skip-messages-0.html), [use cases](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/common-use-cases-for-acknowledge-purchase-order-0.html), [accept with date changes](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/accept-a-purchase-order-with-date-changes.html), [line](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/line-changes-0.html), [price](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/price-change-0.html), [quantity](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/quantity-change-0.html) and [date](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/date-reschedule-0.html) changes, [backorder](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/backorder-0.html), [partial backorder](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/partial-backorder-0.html), [item substitution](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/item-substitution-0.html).
+- **The newest received answer for a line is the current one.** "Newest" means the order in which we received the messages, not any date inside them.
+- It is compared with **the original purchase order**, not with changes that were already accepted. If the PO says 1 February, 3 February was accepted and the supplier now says 5 February, the line is 4 days late.
+- An older answer that nobody has settled shows as "superseded". It leaves the approval queue and cannot be approved. If the worker had not decided it yet, it never will.
+- Old decisions, reviews and audit rows never change. The change order preview uses only the current answer for each line.
+- A line that the newer message leaves out keeps its earlier answer.
+- A review and a new answer for the same PO take the same lock, so an answer can never be approved after it was replaced.
+- This applies to XML acknowledgments. Plain JSON replies for the same order do not replace each other.
+
+### Which codes are documented
+
+Every code we accept is in the code lists on Oracle's [Acknowledgment Codes](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/acknowledgment-codes-0.html) page. None is our own.
+
+| Level | List name on that page | Codes | We treat it as |
+|---|---|---|---|
+| Header | orderAccept | ACCEPT, AT, AC, AD, AE, AH, AK, AP | see each line |
+| Header | orderReject | REJECT, RD, RF, RJ, RN, RO, RV | whole PO rejected |
+| Header | orderChange | CHANGE, CE | see each line |
+| Line | lineAccept | ACCEPT, IA, AA, AC, AR | accepted |
+| Line | scheduleAccept | the same, and SP | accepted |
+| Line | lineReject | REJECT, IR, RD, RF, RJ, RN, RO, RV, ID, R1 to R8 | rejected |
+| Line | scheduleReject | the same, without ID | rejected |
+| Line | lineChange | LINECHANGE, IC | new price, quantity or date |
+| Line | linePriceChange | PRICECHANGE, IP | new price |
+| Line | scheduleQuantityChange | QUANTITYCHANGE, IQ | new quantity |
+| Line | scheduleRescheduleChange | RESCHEDULE, DR | new date |
+| Line | lineItemChange | ITEMSUBSTITUTION, IS | a person decides |
+| Line | lineHoldChange | HOLD, IH, IE, IF, IW | a person decides |
+| Line | scheduleBackOrderChange | BACKORDER, IB | a person decides |
+| Line | schedulePartialBackOrder | PARTIALBACKORDER, BP | a person decides |
+
+**Our assumptions**, because the documentation does not say:
+
+- `CustomerItemNumber` is the buyer's item number. It is compared with the item on the PO.
+- The documented samples use the prefix `n1:` without showing its namespace, so any namespace is accepted. The one in our sample is made up.
+- The values directly under `Lines` repeat the original PO line. If they differ from our PO, a person decides.
+
+**Not handled:** split schedules (several dates or quantities per line), splitting a partial backorder, ship dates and Buyer Managed Transport, currencies, unit conversion, fractional quantities, prices with more than 2 decimals, supplier-specific codes, and PO revisions. Dates are used as written, without time zone conversion.
+
+Field names, code lists and rules come from these pages: [message definition](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/oracle-b2b-purchase-order-acknowledgment-inbound-transformation-v2.html), [codes](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/acknowledgment-codes-0.html), [skipped messages](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/skip-messages-0.html), [use cases](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/common-use-cases-for-acknowledge-purchase-order-0.html), [accept with date changes](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/accept-a-purchase-order-with-date-changes.html), [line](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/line-changes-0.html), [price](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/price-change-0.html), [quantity](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/quantity-change-0.html) and [date](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/date-reschedule-0.html) changes, [backorder](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/backorder-0.html), [partial backorder](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/partial-backorder-0.html), [item substitution](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26d/facmm/item-substitution-0.html).
 
 ## How it works
 
