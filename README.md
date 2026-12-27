@@ -12,11 +12,46 @@ With OrderRelay, a manager writes a rule once:
 
 A language model converts it to JSON **one time**. The manager checks it, tests it on old replies and approves it. After that, plain Python decides every reply. When in doubt, a person decides.
 
+It reads simple JSON replies, and purchase order acknowledgments in XML where every line gets its own decision.
+
+![One purchase order with an accepted, a waiting and a rejected line](docs/screenshots/purchase-order.png)
+
+## Where this fits
+
+ERPs already have tolerance rules and approval workflows for supplier changes. This project does not replace them. It explores three things on top:
+
+- **Rules in plain English**, turned into strict JSON that a manager approves
+- **A dry run** on stored replies before a rule can decide anything
+- **An audit trail** with the exact rule version and the differences it saw
+
+It is a learning project. It is **not connected to any ERP** and is not affiliated with or endorsed by Oracle.
+
+## Purchase order acknowledgments (XML)
+
+`POST /acknowledgments` accepts a message modelled on Oracle's public documentation for the "Oracle Purchase Order Acknowledgment Inbound Transformation V2" (release 26C). See [the sample](samples/acknowledgment.xml).
+
+| The supplier sends | Result |
+|---|---|
+| Accept, or a new price, quantity or promised delivery date | The rule engine decides. All changes on a line are judged together. |
+| A rejected line, or a rejected PO | `reject`, reason "Rejected by the supplier" |
+| Backorder, partial backorder, hold, item substitution, new unit of measure, part number correction | A person decides |
+| Unknown code, unknown field, unreadable value, contradiction, or a line that does not match our PO | A person decides |
+
+- **All or nothing:** the raw message and all its lines are saved in one transaction. A repeated message ID creates nothing.
+- **Safe parsing:** every DOCTYPE and entity is refused. The limit is 1 MB and 1,000 lines.
+- **Change order preview:** accepted changes are shown as the change order an ERP would need. It is only a preview and nothing is sent.
+- **Different from the documentation:** an unclear message is documented as "Skipped". Here a person sees the affected lines instead.
+- **Message ID:** it comes in our own `X-Message-ID` HTTP header, because we found no such field documented for this message.
+
+**Not handled:** split schedules (several dates or quantities per line), splitting a partial backorder, ship dates and Buyer Managed Transport, currencies, unit conversion, fractional quantities, prices with more than 2 decimals, supplier-specific codes, and PO revisions. Every answer is compared with the PO as first issued. Dates are used as written, without time zone conversion.
+
+Field names, code lists and rules come from these pages: [message definition](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/oracle-b2b-purchase-order-acknowledgment-inbound-transformation-v2.html), [codes](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/acknowledgment-codes-0.html), [skipped messages](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/skip-messages-0.html), [use cases](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/common-use-cases-for-acknowledge-purchase-order-0.html), [accept with date changes](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/accept-a-purchase-order-with-date-changes.html), [line](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/line-changes-0.html), [price](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/price-change-0.html), [quantity](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/quantity-change-0.html) and [date](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/date-reschedule-0.html) changes, [backorder](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/backorder-0.html), [partial backorder](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/partial-backorder-0.html), [item substitution](https://docs.oracle.com/en/cloud/saas/supply-chain-and-manufacturing/26c/facmm/item-substitution-0.html).
+
 ## How it works
 
 ```mermaid
 flowchart LR
-    S[Supplier systems] -->|POST /replies| API[FastAPI]
+    S[Supplier systems] -->|JSON reply or XML acknowledgment| API[FastAPI]
     M[Manager] --> UI[React dashboard]
     UI --> API
     API -->|English rule, once| LLM[Ollama or AWS Bedrock]
@@ -72,6 +107,15 @@ No rule is active at first, so all 1,000 replies wait for a person. To see autom
 ```bash
 docker compose run --rm api python -m app.fake_data --count 1000 --seed 7
 ```
+
+To try the XML purchase order:
+
+```bash
+curl -H "Content-Type: application/json" --data-binary @samples/purchase-order.json http://localhost:8000/purchase-orders
+curl -H "X-Message-ID: ACK-1" -H "Content-Type: application/xml" --data-binary @samples/acknowledgment.xml http://localhost:8000/acknowledgments
+```
+
+Then open **Purchase orders**. The [demo script](docs/demo-script.md) shows the full path from this message to the audit log.
 
 To write your own rules, get the model first:
 
@@ -210,9 +254,12 @@ Some mistakes are easy to miss, such as "more than" becoming "at least". That is
 |---|---|
 | `backend/app/worker.py` | claims, decides and retries replies |
 | `backend/app/decide.py` | the rule engine, a pure function |
+| `backend/app/ack_xml.py`, `ack_plan.py` | reads an XML acknowledgment and plans each line |
+| `backend/app/ack_api.py`, `change_order.py` | purchase order endpoints and the change order preview |
 | `backend/app/rules.py` | the strict rule format |
 | `backend/app/convert.py`, `llm.py` | English to JSON, and the two model providers |
 | `backend/app/rules_api.py`, `dry_run.py` | draft, dry run, approve, activate, deactivate |
 | `frontend/` | the React dashboard |
 | `benchmarks/` | benchmark scripts, the 30 rules and raw results |
+| `samples/` | a sample purchase order and acknowledgment |
 | `docs/demo-script.md` | a 2-minute demo script |
