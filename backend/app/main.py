@@ -7,6 +7,7 @@ from sqlalchemy import text
 from app.ack_api import router as ack_router
 from app.convert import ConversionFailed
 from app.db import engine
+from app.demo import demo_mode, demo_only, fill_if_empty, public
 from app.decisions_api import router as decisions_router
 from app.llm import LLMError, LLMTimeout
 from app.rules_api import router as rules_router
@@ -16,6 +17,10 @@ app = FastAPI(title="OrderRelay")
 app.include_router(rules_router)
 app.include_router(decisions_router)
 app.include_router(ack_router)
+app.include_router(public)
+if demo_mode():
+    app.include_router(demo_only)
+    fill_if_empty()
 
 
 def _llm_problem(status: int, what: str):

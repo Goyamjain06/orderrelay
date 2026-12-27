@@ -2,19 +2,13 @@
 
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
-SAMPLE_XML = (Path(__file__).parent / "data" / "acknowledgment.xml").read_bytes()
-PO = "PO-7001"
+from app import sample
 
-_COLUMNS = ("line_number", "item", "supplier_item", "uom", "quantity", "unit_price")
-PO_JSON = {"po_number": PO, "lines": [
-    {**dict(zip(_COLUMNS, row)), "delivery_date": "2027-02-01"} for row in (
-        (1, "LAPTOP-14", "NW-LT14", "EA", 100, "50000.00"),
-        (2, "DOCK-USBC", "NW-DK02", "EA", 100, "8000.00"),
-        (3, "MONITOR-27", "NW-MN27", "EA", 50, "18000.00"),
-    )
-]}
+TODAY = date(2027, 1, 2)  # so every line is due on 2027-02-01
+SAMPLE_XML = sample.acknowledgment(TODAY).encode()
+PO, PO_JSON = sample.PO_NUMBER, sample.purchase_order(TODAY)
+
 PO_LINES = {
     line["line_number"]: {**line, "unit_price": Decimal(line["unit_price"]),
                           "delivery_date": date(2027, 2, 1)}

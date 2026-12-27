@@ -13,6 +13,7 @@ from app.ack_xml import MAX_BYTES, AckMessage, BadMessage, read_ack
 from app.change_order import preview
 from app.compare import compare
 from app.db import engine
+from app.demo import save_purchase_order
 from app.newest_ack import REPLACED_BY, is_superseded, lock_po, supersede_undecided
 from app.schemas import INT8_MAX, PurchaseOrderIn, Text, money_text
 from app.why import load_clauses, why
@@ -33,19 +34,9 @@ async def _body(request: Request) -> bytes:
 
 @router.post("/purchase-orders", status_code=201)
 def create_purchase_order(po: PurchaseOrderIn):
-    """Each line becomes one order, so the engine works on it as before."""
     try:
         with engine.begin() as conn:
-            conn.execute(
-                text("""
-                    INSERT INTO orders (order_id, po_number, line_number, item,
-                        supplier_item, uom, quantity, unit_price, delivery_date)
-                    VALUES (:order_id, :po_number, :line_number, :item,
-                        :supplier_item, :uom, :quantity, :unit_price, :delivery_date)
-                """),
-                [{"order_id": f"{po.po_number}#{line.line_number}",
-                  "po_number": po.po_number, **line.model_dump()} for line in po.lines],
-            )
+            save_purchase_order(conn, po)
     except IntegrityError:
         raise HTTPException(409, f"PO {po.po_number} already exists") from None
     return {"po_number": po.po_number, "lines": len(po.lines)}
