@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, text
@@ -32,8 +35,49 @@ def test_resending_a_message_changes_nothing(client, conn):
     response = client.post("/replies", json=REPLY)
 
     assert response.status_code == 200
-    assert response.json()["result"] == "duplicate"
+    assert response.json() == {
+        "message_id": "MSG-1",
+        "result": "duplicate",
+        "content_mismatch": False,
+        "mismatched_fields": [],
+    }
     assert client.get("/replies/MSG-1").json() == before
+    assert conn.execute(text("SELECT count(*) FROM replies")).scalar_one() == 1
+
+
+def test_same_message_id_with_different_content_keeps_the_first(client):
+    client.post("/replies", json=REPLY)
+
+    changed = {**REPLY, "quantity": 100, "unit_price": "49000.00"}
+    response = client.post("/replies", json=changed)
+
+    assert response.status_code == 200
+    assert response.json()["content_mismatch"] is True
+    assert response.json()["mismatched_fields"] == ["quantity", "unit_price"]
+    saved = client.get("/replies/MSG-1").json()
+    assert {key: saved[key] for key in REPLY} == REPLY
+
+
+def test_same_price_written_differently_is_not_a_mismatch(client):
+    client.post("/replies", json=REPLY)
+    response = client.post("/replies", json={**REPLY, "unit_price": "50500"})
+    assert response.json()["content_mismatch"] is False
+
+
+def test_20_simultaneous_sends_create_one_row(client, conn):
+    start = Barrier(20)  # releases all 20 threads at the same moment
+
+    def send(_):
+        start.wait()
+        return client.post("/replies", json=REPLY)
+
+    with ThreadPoolExecutor(20) as pool:
+        responses = list(pool.map(send, range(20)))
+
+    assert sorted(r.status_code for r in responses) == [200] * 19 + [201]
+    results = [r.json()["result"] for r in responses]
+    assert results.count("accepted") == 1
+    assert results.count("duplicate") == 19
     assert conn.execute(text("SELECT count(*) FROM replies")).scalar_one() == 1
 
 

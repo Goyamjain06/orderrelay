@@ -62,9 +62,24 @@ def receive_reply(reply: ReplyIn, response: Response):
             """),
             reply.model_dump(),
         ).first()
+        if created is None:
+            # The first message always wins; only report how this one differs.
+            first = conn.execute(
+                text("SELECT * FROM replies WHERE message_id = :message_id"),
+                {"message_id": reply.message_id},
+            ).mappings().one()
     if created is None:
+        mismatched = [
+            field for field, value in reply.model_dump().items()
+            if value != first[field]
+        ]
         response.status_code = 200
-        return {"message_id": reply.message_id, "result": "duplicate"}
+        return {
+            "message_id": reply.message_id,
+            "result": "duplicate",
+            "content_mismatch": bool(mismatched),
+            "mismatched_fields": mismatched,
+        }
     return {"message_id": reply.message_id, "result": "accepted"}
 
 
