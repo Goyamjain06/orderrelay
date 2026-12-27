@@ -26,6 +26,7 @@ from app.convert import Clarification, convert
 from app.decide import ActiveRule, decide
 from app.llm import get_provider
 from app.rules import RuleDefinition
+from watchdog import step, watch
 
 CASES = json.loads(Path(__file__).with_name("english_rules.json").read_text())
 ORDER = {"item": "laptop", "quantity": 1000, "unit_price": Decimal("50000.00"),
@@ -86,6 +87,7 @@ def _decision(reply, definition: RuleDefinition) -> str:
 def evaluate(provider) -> dict:
     results = []
     for case in CASES:
+        step(f"rule {case['id']} of {len(CASES)}")
         start = time.perf_counter()
         try:
             answer = convert(case["text"], provider)
@@ -166,4 +168,5 @@ if __name__ == "__main__":
     if "--self-test" in sys.argv:
         self_test()
     else:
+        watch(limit=1200)  # 20 minutes for all 30 rules
         print(json.dumps(evaluate(get_provider()), indent=2, ensure_ascii=False))

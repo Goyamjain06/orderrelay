@@ -20,11 +20,14 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+from watchdog import step, watch
+
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "benchmarks" / "results"
 COMPOSE = ["docker", "compose", "-p", "orderrelay_bench",
            "-f", "docker-compose.yml", "-f", "benchmarks/compose.yml"]
 SEED = 42
+TIME_LIMIT = {"speed": 900, "crash": 300}  # seconds; normal runs need far less
 
 # The rules that are active in every run. "Exact match" is also activated.
 RULES = {
@@ -184,11 +187,15 @@ def speed(count: int, repeats: int) -> None:
     # Alternate 1 and 2 workers, so slow drift of the machine hits both equally.
     for repeat in range(1, repeats + 1):
         for workers in (1, 2):
+            name = f"repeat {repeat} of {repeats}, {workers} worker(s)"
+            step(f"{name}: preparing a fresh stack")
             unloaded = unload_models()
             fresh_stack(count)
+            step(f"{name}: sending {count} replies")
             sent = json.loads(run(*client(count)))
             assert Counter(sent["acked"].values()) == {"accepted": count}, "not all accepted"
             assert number(PENDING) == count
+            step(f"{name}: workers are deciding")
             seconds = time_workers(workers, count)
             outcomes = dict(line.split(",") for line in sql(f"""
                 SELECT outcome, count(*) FROM decisions JOIN replies r ON r.id = reply_id
@@ -222,6 +229,7 @@ def resend(count: int) -> None:
         return {t: number(f"SELECT count(*) FROM {t}")
                 for t in ("replies", "decisions", "audit_log")}
 
+    step(f"sending the same {count} replies again")
     before = totals()
     sent = json.loads(run(*client(count)))
     time.sleep(5)  # time for a worker to do something wrong
@@ -239,6 +247,7 @@ def resend(count: int) -> None:
 
 def crash(count: int) -> None:
     """Benchmark 3: kill -9 the API and the workers again and again mid-run."""
+    step("preparing a fresh stack")
     unload_models()
     fresh_stack(count)
     old = number("SELECT count(*) FROM decisions")
@@ -252,11 +261,12 @@ def crash(count: int) -> None:
     output = tempfile.TemporaryFile("w+")
     sender = subprocess.Popen(client(count), cwd=ROOT, text=True,
                               stdout=output, stderr=subprocess.DEVNULL)
-    give_up = time.monotonic() + 600
     wait_for("SELECT least(count(*), 1) FROM replies WHERE message_id LIKE 'MSG-42-%'", 1)
     kills = []
 
-    def kill(container: str, sending: bool) -> None:
+    def kill(container: str) -> None:
+        step(f"kill -9 number {len(kills) + 1}")
+        sending = sender.poll() is None
         run("docker", "kill", "--signal", "KILL", container)
         code = run("docker", "wait", container)
         kills.append({
@@ -268,16 +278,15 @@ def crash(count: int) -> None:
         run("docker", "start", container)
 
     while sender.poll() is None:
-        if time.monotonic() > give_up:
-            sender.kill()
-            sys.exit("The client did not finish in 10 minutes")
-        kill(victims[len(kills) % len(victims)], sending=True)
+        kill(victims[len(kills) % len(victims)])
         time.sleep(0.7)
     # The client is done; keep killing workers while they finish the queue.
     while number(PENDING) > 1000 and len(kills) < 60:
-        kill(workers[len(kills) % 2], sending=False)
+        kill(workers[len(kills) % 2])
         time.sleep(1.5)
+    step("workers are finishing the queue")
     wait_for(PENDING, 0)
+    step("checking every acknowledged message")
 
     output.seek(0)
     sent = json.loads(output.read())
@@ -300,6 +309,10 @@ def crash(count: int) -> None:
     result = {
         "sent": count, "acknowledged": len(acked),
         "kills": dict(Counter(k["target"] for k in kills)),
+        "kills_while_client_was_sending": dict(Counter(
+            k["target"] for k in kills if k["client_still_sending"] and k["stored"] < count)),
+        "kills_while_replies_were_waiting": dict(Counter(
+            k["target"] for k in kills if k["pending"] > 0)),
         "failed_requests_seen_by_client": sent["failed_requests"],
         "acknowledged_only_after_resend": Counter(sent["acked"].values())["duplicate"],
         "acknowledged_but_not_stored": len(acked - set(rows)),
@@ -322,7 +335,14 @@ def main() -> None:
     parser.add_argument("benchmark", choices=["speed", "crash"])
     parser.add_argument("--count", type=int, default=10_000)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--time-limit", type=float, help="seconds")
     args = parser.parse_args()
+
+    def clean_up() -> None:
+        compose("down", "-v", "--remove-orphans")
+
+    watch(args.time_limit or TIME_LIMIT[args.benchmark], clean_up)
+    step("building images")
     compose("build", "--quiet", "api", "worker", "migrate")
     try:
         if args.benchmark == "speed":
@@ -330,7 +350,7 @@ def main() -> None:
         else:
             crash(args.count)
     finally:
-        compose("down", "-v", "--remove-orphans")
+        clean_up()
 
 
 if __name__ == "__main__":
