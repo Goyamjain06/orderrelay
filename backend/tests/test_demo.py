@@ -175,6 +175,16 @@ def test_reset_restores_only_the_sample(client, activate_rule):
                 "auto_accept", "human_approval", "reject"]
 
 
+def test_only_the_browser_that_reset_learns_that_the_run_is_its_own(client):
+    app = FastAPI()
+    app.include_router(demo_only)
+    with TestClient(app) as demo:
+        first = demo.post("/demo/reset", headers=by("a")).json()["run"]
+        assert client.get("/sample").json()["run"] == first
+        second = demo.post("/demo/reset", headers=by("b"), json={"force": True}).json()["run"]
+    assert client.get("/sample").json()["run"] == second != first
+
+
 def test_reset_knows_every_table():
     found = query("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     assert {t["tablename"] for t in found} - {"alembic_version"} == set(TABLES)

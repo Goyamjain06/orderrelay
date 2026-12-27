@@ -47,7 +47,8 @@ export function Loaded({ state, isEmpty, empty, children }) {
 export function StartDemo({ children, className, onReady }) {
   const { busy, error, inUse, run, clear } = useAction();
   const start = (force) => run(async () => {
-    await request("/demo/reset", { force });
+    const { run: mine } = await request("/demo/reset", { force });
+    localStorage.setItem("run", mine);
     await onReady();
   });
   return (

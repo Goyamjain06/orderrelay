@@ -5,6 +5,7 @@ database whose name does not end in "_demo".
 """
 
 import os
+import secrets
 import threading
 from datetime import date, timedelta
 
@@ -68,8 +69,14 @@ def reset(conn: Connection) -> None:
         conn, PurchaseOrderIn.model_validate(sample.purchase_order(date.today())))
 
 
-def start_clean() -> None:
+# Names the current run. Only the browser that started it is told that it did,
+# so only that browser offers "Continue".
+_run = ""
+
+
+def start_clean() -> str:
     """Reset now, and try again if a request was half way through a change."""
+    global _run
     for attempt in (1, 2, 3):
         try:
             with engine.begin() as conn:
@@ -79,6 +86,8 @@ def start_clean() -> None:
             if attempt == 3:
                 raise
     demo_guard.forget()
+    _run = secrets.token_hex(8)
+    return _run
 
 
 class Reset(BaseModel):
@@ -102,9 +111,9 @@ def reset_demo(request: Request, body: Reset | None = None):
                 "in_use": True,
                 "detail": f"Someone else used this shared demo {when} ago. "
                           "Starting again deletes what they did."})
-        start_clean()
+        run = start_clean()
         demo_guard.note_write(visitor)  # this visitor is using it now
-    return {"result": "reset", "po_number": sample.PO_NUMBER}
+    return {"result": "reset", "po_number": sample.PO_NUMBER, "run": run}
 
 
 @public.get("/sample")
@@ -116,6 +125,7 @@ def get_sample():
     ordered = {line.line_number: line.model_dump() for line in order.lines}
     return {
         "demo_mode": demo,
+        "run": _run or None,
         "po_number": sample.PO_NUMBER,
         "ordered": [{**line, "unit_price": money_text(line["unit_price"])}
                     for line in ordered.values()],
