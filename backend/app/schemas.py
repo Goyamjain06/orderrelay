@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 INT4_MAX = 2_147_483_647  # largest value a Postgres INTEGER can hold
+INT8_MAX = 9_223_372_036_854_775_807  # and a BIGINT, used for ids
 
 
 def _no_floats(value: Any) -> Any:

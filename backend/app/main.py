@@ -1,8 +1,10 @@
-from fastapi import FastAPI, HTTPException, Response
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Path, Query, Response
 from sqlalchemy import text
 
 from app.db import engine
-from app.schemas import OrderIn, ReplyIn
+from app.schemas import INT8_MAX, OrderIn, ReplyIn
 
 app = FastAPI(title="OrderRelay")
 
@@ -93,3 +95,40 @@ def get_reply(message_id: str):
     if row is None:
         raise HTTPException(404, f"Reply {message_id} not found")
     return {**row, "unit_price": str(row["unit_price"])}
+
+
+@app.get("/failed-replies")
+def list_failed_replies(limit: Annotated[int, Query(ge=1, le=500)] = 100):
+    """Replies that used up all their attempts, oldest first."""
+    with engine.connect() as conn:
+        total = conn.execute(
+            text("SELECT count(*) FROM replies WHERE status = 'failed'")
+        ).scalar_one()
+        rows = conn.execute(
+            text("""
+                SELECT * FROM replies WHERE status = 'failed' ORDER BY id LIMIT :limit
+            """),
+            {"limit": limit},
+        ).mappings().all()
+    return {
+        "total": total,
+        "replies": [{**row, "unit_price": str(row["unit_price"])} for row in rows],
+    }
+
+
+@app.post("/failed-replies/{reply_id}/retry")
+def retry_failed_reply(reply_id: Annotated[int, Path(ge=1, le=INT8_MAX)]):
+    """Give a failed reply 3 fresh attempts. Only failed replies can be retried."""
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("""
+                UPDATE replies
+                SET status = 'pending', attempts = 0, next_attempt_at = now()
+                WHERE id = :id AND status = 'failed'
+                RETURNING id, message_id, status, attempts
+            """),
+            {"id": reply_id},
+        ).mappings().first()
+    if row is None:
+        raise HTTPException(409, f"Reply {reply_id} is not in the failed list")
+    return dict(row)
