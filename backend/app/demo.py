@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import OperationalError
 
-from app import demo_guard, sample
+from app import demo_guard, history, sample
 from app.ack_plan import plan
 from app.ack_xml import read_ack
 from app.compare import compare
@@ -54,12 +54,16 @@ def save_purchase_order(conn: Connection, po: PurchaseOrderIn) -> None:
 
 
 def reset(conn: Connection) -> None:
-    """Back to the sample order and nothing else. IDs are not reused, so a
+    """Back to the sample order and the synthetic history. IDs are not reused, so a
     worker that is finishing an old reply cannot touch a new one."""
     # The table the worker locks first. Taking it first too means waiting for
     # the worker's current reply instead of a deadlock with it.
     conn.execute(text("LOCK TABLE replies IN ACCESS EXCLUSIVE MODE"))
-    conn.execute(text(f"TRUNCATE {', '.join(TABLES)}"))
+    if history.is_loaded(conn):
+        history.delete_everything_else(conn)
+    else:
+        conn.execute(text(f"TRUNCATE {', '.join(TABLES)}"))
+        history.load(conn)
     save_purchase_order(
         conn, PurchaseOrderIn.model_validate(sample.purchase_order(date.today())))
 

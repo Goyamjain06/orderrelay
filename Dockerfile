@@ -36,6 +36,7 @@ RUN initdb --auth=trust --encoding=UTF8 --locale=C.UTF-8 --wal-segsize=4 > /dev/
     && pg_ctl start -w -l /tmp/build.log \
     && createdb -h 127.0.0.1 orderrelay_demo \
     && alembic upgrade head \
+    && python -c "from app.demo import start_clean; start_clean()" \
     && pg_ctl stop -w && rm /tmp/build.log
 COPY --from=pages /src/frontend/dist static
 CMD ["./start.sh"]

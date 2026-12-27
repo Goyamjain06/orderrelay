@@ -55,7 +55,7 @@ def test_demo_starts_clean_every_time():
                 result = start(DEMO_MODE="true", **env)
                 assert "/demo/reset" in result.stdout, result.stderr
                 with demo.begin() as db:
-                    assert db.execute(text("SELECT count(*) FROM orders")).scalar_one() == 3
+                    assert db.execute(text("SELECT count(*) FROM orders")).scalar_one() == 1003
                     db.execute(text("INSERT INTO rules (name) VALUES ('left over')"))
                     db.execute(text("DELETE FROM orders WHERE line_number = 3"))
             demo.dispose()
@@ -152,7 +152,7 @@ def test_reset_while_the_worker_is_busy(shared, client):
     finally:
         stop.set()
         worker.join(10)
-    assert (count("orders"), count("replies"), count("decisions")) == (3, 0, 0)
+    assert (count("orders"), count("replies"), count("decisions")) == (1003, 1000, 1000)
 
 
 def test_reset_restores_only_the_sample(client, activate_rule):
@@ -164,12 +164,14 @@ def test_reset_restores_only_the_sample(client, activate_rule):
     with TestClient(app) as demo:
         for _ in range(2):  # also when used again after a full run
             assert demo.post("/demo/reset", headers=by("a")).status_code == 200
-            assert {t: count(t) for t in TABLES if count(t)} == {"orders": 3}
+            assert {t: count(t) for t in TABLES if count(t)} == {
+                "orders": 1003, **dict.fromkeys(
+                    ("replies", "decisions", "audit_log", "human_reviews"), 1000)}
             xml = client.get("/sample").json()["revised"]["xml"]
             client.post("/acknowledgments", content=xml, headers={"X-Message-ID": "ACK-1"})
             activate_rule(RULE)
             decide_everything()
-            assert [d["outcome"] for d in query("SELECT outcome FROM decisions ORDER BY id")] == [
+            assert [d["outcome"] for d in query("SELECT outcome FROM decisions WHERE id > 0 ORDER BY id")] == [
                 "auto_accept", "human_approval", "reject"]
 
 

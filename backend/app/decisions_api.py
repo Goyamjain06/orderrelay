@@ -17,6 +17,8 @@ router = APIRouter(tags=["decisions"])
 Limit = Annotated[int, Query(ge=1, le=100)]
 DecisionId = Annotated[int, Path(ge=1, le=INT8_MAX)]
 Cursor = Annotated[int | None, Query(ge=1, le=INT8_MAX)]
+# The demo's synthetic history has negative IDs. The real app has none.
+AnyCursor = Annotated[int | None, Query(ge=-INT8_MAX, le=INT8_MAX)]
 Outcome = Literal["auto_accept", "reject", "human_approval"]
 
 SELECT_DECISIONS = f"""
@@ -51,8 +53,10 @@ class Review(BaseModel):
 @router.get("/overview")
 def overview():
     with engine.connect() as conn:
-        outcomes = _counts(conn, "SELECT outcome, count(*) FROM decisions GROUP BY 1")
-        statuses = _counts(conn, "SELECT status, count(*) FROM replies GROUP BY 1")
+        outcomes = _counts(conn, "SELECT outcome, count(*) FROM decisions WHERE id > 0 GROUP BY 1")
+        statuses = _counts(conn, "SELECT status, count(*) FROM replies WHERE id > 0 GROUP BY 1")
+        history = conn.execute(
+            text("SELECT count(*) FROM decisions WHERE id < 0")).scalar_one()
         waiting = _count_waiting(conn)
     return {
         "outcomes": {name: outcomes.get(name, 0)
@@ -60,6 +64,7 @@ def overview():
         "waiting_for_review": waiting,
         "pending": statuses.get("pending", 0),
         "failed": statuses.get("failed", 0),
+        "history": history,
     }
 
 
@@ -78,14 +83,16 @@ def approval_queue(limit: Limit = 20, after: Cursor = None):
 
 
 @router.get("/audit-log")
-def audit_log(limit: Limit = 50, before: Cursor = None, outcome: Outcome | None = None):
-    """Every decision, newest first."""
+def audit_log(limit: Limit = 50, before: AnyCursor = None, outcome: Outcome | None = None,
+              history: bool = False):
+    """Every decision, newest first. The demo's synthetic history is separate."""
     with engine.connect() as conn:
         rows = conn.execute(
-            text(f"{SELECT_DECISIONS} WHERE d.id < :before "
+            text(f"{SELECT_DECISIONS} WHERE d.id < :before AND (d.id < 0) = :history "
                  "AND (CAST(:outcome AS TEXT) IS NULL OR d.outcome = :outcome) "
                  "ORDER BY d.id DESC LIMIT :limit"),
-            {"before": before or INT8_MAX, "outcome": outcome, "limit": limit},
+            {"before": before or INT8_MAX, "history": history, "outcome": outcome,
+             "limit": limit},
         ).mappings().all()
         clauses = load_clauses(conn, rows)
     return {"decisions": [_show(row, clauses) for row in rows]}

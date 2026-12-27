@@ -20,7 +20,7 @@ def fingerprint(rules: Sequence[ActiveRule]) -> list[list[int]]:
 
 
 def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule],
-            limit: int) -> dict[str, Any]:
+            limit: int, history: bool = False) -> dict[str, Any]:
     """Compare today's active rules with the same rules plus the candidate.
 
     The candidate replaces its own older version, exactly as activation would.
@@ -30,7 +30,7 @@ def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule
     counts, changes = Counter(), Counter()
     samples = {outcome: [] for outcome in OUTCOMES}
 
-    for order, reply in _latest_replies(conn, limit):
+    for order, reply in _latest_replies(conn, limit, history):
         if reply["preset_outcome"]:  # no rule can change these
             differences = None
             before = after = Decision(reply["preset_outcome"], reply["preset_reason"])
@@ -66,8 +66,8 @@ def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule
     }
 
 
-def _latest_replies(conn: Connection, limit: int):
-    """Yield (order or None, reply), newest first."""
+def _latest_replies(conn: Connection, limit: int, history: bool):
+    """Yield (order or None, reply), newest first. Synthetic history has IDs below 0."""
     rows = conn.execute(
         text("""
             SELECT r.message_id, r.order_id, r.item, r.quantity, r.unit_price,
@@ -77,9 +77,10 @@ def _latest_replies(conn: Connection, limit: int):
                    o.unit_price AS o_unit_price, o.delivery_date AS o_delivery_date
             FROM replies r LEFT JOIN orders o USING (order_id)
             LEFT JOIN ack_lines l ON l.reply_id = r.id
+            WHERE r.id < 0 OR NOT :history
             ORDER BY r.id DESC LIMIT :limit
         """),
-        {"limit": limit},
+        {"limit": limit, "history": history},
     ).mappings()
     for row in rows:
         order = None

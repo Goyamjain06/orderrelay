@@ -80,8 +80,11 @@ def get_rule(rule_id: RuleId):
 
 @router.post("/{rule_id}/versions/{version}/dry-run")
 def dry_run_rule(rule_id: RuleId, version: Version,
-                 limit: Annotated[int, Query(ge=1, le=10_000)] = 1000):
+                 limit: Annotated[int, Query(ge=1, le=10_000)] = 1000,
+                 history: bool = False):
     """Test on the newest stored replies, together with the other active rules.
+
+    `history` uses only the synthetic history, which exists only in the demo.
 
     A new dry run means new numbers, so an earlier approval no longer counts.
     """
@@ -93,7 +96,7 @@ def dry_run_rule(rule_id: RuleId, version: Version,
         candidate = ActiveRule(
             rule_id, version, RuleDefinition.model_validate(row["definition"])
         )
-        summary = dry_run(conn, candidate, active_rules(conn), limit)
+        summary = dry_run(conn, candidate, active_rules(conn), limit, history)
         _require(summary["total"] > 0, "There are no stored replies to test on")
         conn.execute(
             text("""
