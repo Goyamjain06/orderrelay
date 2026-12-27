@@ -111,8 +111,12 @@ def _decide_and_save(conn: Connection, reply) -> Decision:
         text("SELECT * FROM orders WHERE order_id = :order_id"),
         {"order_id": reply["order_id"]},
     ).mappings().first()
-    differences = compare(order, reply) if order else None
-    decision = decide(differences, active_rules(conn))
+    if reply["preset_outcome"]:  # a line the engine must not judge
+        differences = None
+        decision = Decision(reply["preset_outcome"], reply["preset_reason"])
+    else:
+        differences = compare(order, reply) if order else None
+        decision = decide(differences, active_rules(conn))
 
     decision_id = conn.execute(
         text("""
@@ -123,6 +127,8 @@ def _decide_and_save(conn: Connection, reply) -> Decision:
          "reason": decision.reason},
     ).scalar_one()
     details = {"order_found": order is not None}
+    if reply["preset_outcome"]:
+        details["compared"] = False
     if differences:
         details |= differences.as_json()
     conn.execute(

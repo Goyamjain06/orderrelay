@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 
 from app.compare import compare
-from app.decide import ActiveRule, decide
+from app.decide import ActiveRule, Decision, decide
 
 OUTCOMES = ("auto_accept", "reject", "human_approval")
 SAMPLES_PER_GROUP = 3
@@ -29,9 +29,13 @@ def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule
     samples = {outcome: [] for outcome in OUTCOMES}
 
     for order, reply in _latest_replies(conn, limit):
-        differences = compare(order, reply) if order else None
-        before = decide(differences, active)
-        after = decide(differences, proposed)
+        if reply["preset_outcome"]:  # no rule can change these
+            differences = None
+            before = after = Decision(reply["preset_outcome"], reply["preset_reason"])
+        else:
+            differences = compare(order, reply) if order else None
+            before = decide(differences, active)
+            after = decide(differences, proposed)
         counts[after.outcome] += 1
         if before.outcome != after.outcome:
             changes[before.outcome, after.outcome] += 1
@@ -63,7 +67,8 @@ def _latest_replies(conn: Connection, limit: int):
     rows = conn.execute(
         text("""
             SELECT r.message_id, r.order_id, r.item, r.quantity, r.unit_price,
-                   r.delivery_date, o.order_id IS NOT NULL AS order_found,
+                   r.delivery_date, r.preset_outcome, r.preset_reason,
+                   o.order_id IS NOT NULL AS order_found,
                    o.item AS o_item, o.quantity AS o_quantity,
                    o.unit_price AS o_unit_price, o.delivery_date AS o_delivery_date
             FROM replies r LEFT JOIN orders o USING (order_id)

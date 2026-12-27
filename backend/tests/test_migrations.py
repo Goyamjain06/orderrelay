@@ -12,5 +12,5 @@ def test_migrations_can_be_undone_and_reapplied():
     command.upgrade(ALEMBIC, "head")
     assert set(inspect(engine).get_table_names()) == {
         "alembic_version", "orders", "replies", "rules", "rule_versions",
-        "decisions", "audit_log", "human_reviews",
+        "decisions", "audit_log", "human_reviews", "ack_messages", "ack_lines",
     }
