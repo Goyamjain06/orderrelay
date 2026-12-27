@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, text
 
 from app.db import engine
 from app.main import app
+from tests.helpers import WorkerProcess
 
 TEST_DB = engine.url.database
 ALEMBIC = Config(Path(__file__).parent.parent / "alembic.ini")
@@ -54,3 +55,18 @@ def conn():
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def start_worker(tmp_path):
+    """Start real worker processes; any still running are killed afterwards."""
+    workers = []
+
+    def start():
+        workers.append(WorkerProcess(tmp_path / f"worker-{len(workers)}.log"))
+        return workers[-1]
+
+    yield start
+    for worker in workers:
+        if worker.process.poll() is None:
+            worker.kill_9()
