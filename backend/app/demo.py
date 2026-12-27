@@ -110,7 +110,19 @@ def get_sample():
     today = _day_of_sample_order() if demo else date.today()
     order = PurchaseOrderIn.model_validate(sample.purchase_order(today))
     ordered = {line.line_number: line.model_dump() for line in order.lines}
-    xml = sample.acknowledgment(today)
+    return {
+        "demo_mode": demo,
+        "po_number": sample.PO_NUMBER,
+        "ordered": [{**line, "unit_price": money_text(line["unit_price"])}
+                    for line in ordered.values()],
+        **_read_sample(sample.acknowledgment(today), ordered),
+        "revised": _read_sample(sample.acknowledgment(today, revised=True), ordered),
+        "rule": sample.RULE,
+        "recorded": _recorded(),
+    }
+
+
+def _read_sample(xml: str, ordered) -> dict:
     lines = []
     for number, line in enumerate(plan(read_ack(xml.encode()), ordered), start=1):
         lines.append({
@@ -119,16 +131,7 @@ def get_sample():
             **line.values, "unit_price": money_text(line.values["unit_price"]),
             "differences": compare(ordered[number], line.values).as_json(),
         })
-    return {
-        "demo_mode": demo,
-        "po_number": sample.PO_NUMBER,
-        "ordered": [{**line, "unit_price": money_text(line["unit_price"])}
-                    for line in ordered.values()],
-        "lines": lines,
-        "xml": xml,
-        "rule": sample.RULE,
-        "recorded": _recorded(),
-    }
+    return {"xml": xml, "lines": lines}
 
 
 def _recorded() -> dict | None:

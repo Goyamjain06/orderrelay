@@ -51,9 +51,9 @@ def test_change_order_preview(client, po, activate_rule):
     decide_everything()
 
     line_1 = {
-        "LineNumber": "1", "ChangeReason": "Carrier delay", "Action": "CHANGE",
+        "LineNumber": "1", "ChangeReason": "Faster carrier found", "Action": "CHANGE",
         "PurchaseOrderEntrySchedule": {
-            "PromisedDeliveryDate": "2027-02-03", "ChangeReason": "Carrier delay",
+            "PromisedDeliveryDate": "2027-02-03", "ChangeReason": "Faster carrier found",
             "Action": "CHANGE"},
     }
     result = latest(client)
@@ -65,7 +65,7 @@ def test_change_order_preview(client, po, activate_rule):
                          "change": "0.00"}],
         "changePurchaseOrder": {
             "OrderNumber": PO, "SupplierOrderNumber": "SO-88120",
-            "ChangeOrderDescription": "Changes on three lines",
+            "ChangeOrderDescription": "Supplier changes",
             "ChangeOrderInitiatingParty": "SUPPLIER",
             "PurchaseOrderEntryLine": [line_1],
         },

@@ -1,7 +1,8 @@
 """The sample purchase order, the supplier's answer and the rule for the demo.
 
     python -m app.sample order    the purchase order as JSON
-    python -m app.sample xml      the supplier's answer
+    python -m app.sample xml      the supplier's first answer
+    python -m app.sample revised  the supplier's revised answer
 
 Every date is relative to `today`, so the sample never looks out of date and
 the supplier's order date is never in the future.
@@ -44,16 +45,20 @@ def purchase_order(today: date) -> dict:
     ]}
 
 
-def acknowledgment(today: date) -> str:
-    """Line 1 is 2 days late, line 2 costs 7% more, line 3 is short and late."""
+def acknowledgment(today: date, revised: bool = False) -> str:
+    """Line 1 is 5 days late, line 2 costs 7% more, line 3 is short and late.
+
+    In the revised answer line 1 is only 2 days late. The rest stays the same.
+    """
     due = today + timedelta(days=DUE_IN_DAYS)
+    delay, reason = (2, "Faster carrier found") if revised else (5, "Carrier delay")
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <n1:B2BPurchaseOrderAcknowledgment xmlns:n1="urn:orderrelay:sample">
   <n1:OrderNumber>{PO_NUMBER}</n1:OrderNumber>
   <n1:SupplierOrderNumber>SO-88120</n1:SupplierOrderNumber>
   <n1:OrderDate>{today - timedelta(days=2)}T09:30:00Z</n1:OrderDate>
   <n1:AcknowledgmentCode>CHANGE</n1:AcknowledgmentCode>
-  <n1:AcknowledgmentReason>Changes on three lines</n1:AcknowledgmentReason>
+  <n1:AcknowledgmentReason>Supplier changes</n1:AcknowledgmentReason>
   <n1:Lines>
     <n1:LineNumber>1</n1:LineNumber>
     <n1:SupplierItemNumber>NW-LT14</n1:SupplierItemNumber>
@@ -63,8 +68,8 @@ def acknowledgment(today: date) -> str:
     <n1:UnitPriceAmount>50000.00</n1:UnitPriceAmount>
     <n1:Acknowledgments>
       <n1:AcknowledgmentCode>LINECHANGE</n1:AcknowledgmentCode>
-      <n1:AcknowledgmentReason>Carrier delay</n1:AcknowledgmentReason>
-      <n1:PromisedDeliveryDate>{due + timedelta(days=2)}T00:00:00Z</n1:PromisedDeliveryDate>
+      <n1:AcknowledgmentReason>{reason}</n1:AcknowledgmentReason>
+      <n1:PromisedDeliveryDate>{due + timedelta(days=delay)}T00:00:00Z</n1:PromisedDeliveryDate>
     </n1:Acknowledgments>
   </n1:Lines>
   <n1:Lines>
@@ -106,7 +111,7 @@ if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) == 2 else ""
     if what == "order":
         print(json.dumps(purchase_order(date.today()), indent=2))
-    elif what == "xml":
-        print(acknowledgment(date.today()), end="")
+    elif what in ("xml", "revised"):
+        print(acknowledgment(date.today(), revised=what == "revised"), end="")
     else:
         sys.exit(__doc__)

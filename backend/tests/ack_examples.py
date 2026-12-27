@@ -6,7 +6,8 @@ from decimal import Decimal
 from app import sample
 
 TODAY = date(2027, 1, 2)  # so every line is due on 2027-02-01
-SAMPLE_XML = sample.acknowledgment(TODAY).encode()
+FIRST_XML = sample.acknowledgment(TODAY).encode()  # line 1 is 5 days late
+SAMPLE_XML = sample.acknowledgment(TODAY, revised=True).encode()  # 2 days late
 PO, PO_JSON = sample.PO_NUMBER, sample.purchase_order(TODAY)
 
 PO_LINES = {

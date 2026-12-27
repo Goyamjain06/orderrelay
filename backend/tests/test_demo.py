@@ -165,7 +165,7 @@ def test_reset_restores_only_the_sample(client, activate_rule):
         for _ in range(2):  # also when used again after a full run
             assert demo.post("/demo/reset", headers=by("a")).status_code == 200
             assert {t: count(t) for t in TABLES if count(t)} == {"orders": 3}
-            xml = client.get("/sample").json()["xml"]
+            xml = client.get("/sample").json()["revised"]["xml"]
             client.post("/acknowledgments", content=xml, headers={"X-Message-ID": "ACK-1"})
             activate_rule(RULE)
             decide_everything()
@@ -191,7 +191,10 @@ def test_home_page_example(client):
     data = client.get("/sample").json()
     assert [(x["differences"]["delay_days"], x["differences"]["price_change_percent"],
              x["differences"]["quantity_change"]) for x in data["lines"]] == [
-        (2, "0", 0), (0, "7", 0), (14, "0", -20)]
+        (5, "0", 0), (0, "7", 0), (14, "0", -20)]
+    revised = [x["differences"] for x in data["revised"]["lines"]]
+    assert revised[0]["delay_days"] == 2
+    assert revised[1:] == [x["differences"] for x in data["lines"][1:]]
     assert (data["ordered"][1]["unit_price"], data["lines"][1]["unit_price"]) == (
         "8000.00", "8560.00")
 
@@ -204,4 +207,5 @@ def test_command_prints_a_message_the_api_accepts():
     for line in order.values():
         line["delivery_date"] = date.fromisoformat(line["delivery_date"])
         line["unit_price"] = __import__("decimal").Decimal(line["unit_price"])
-    assert [p.outcome for p in plan(read_ack(run("xml")), order)] == [None] * 3
+    for what in ("xml", "revised"):
+        assert [p.outcome for p in plan(read_ack(run(what)), order)] == [None] * 3

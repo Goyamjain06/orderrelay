@@ -4,7 +4,7 @@
   <n1:SupplierOrderNumber>SO-88120</n1:SupplierOrderNumber>
   <n1:OrderDate>2026-12-25T09:30:00Z</n1:OrderDate>
   <n1:AcknowledgmentCode>CHANGE</n1:AcknowledgmentCode>
-  <n1:AcknowledgmentReason>Changes on three lines</n1:AcknowledgmentReason>
+  <n1:AcknowledgmentReason>Supplier changes</n1:AcknowledgmentReason>
   <n1:Lines>
     <n1:LineNumber>1</n1:LineNumber>
     <n1:SupplierItemNumber>NW-LT14</n1:SupplierItemNumber>
@@ -15,7 +15,7 @@
     <n1:Acknowledgments>
       <n1:AcknowledgmentCode>LINECHANGE</n1:AcknowledgmentCode>
       <n1:AcknowledgmentReason>Carrier delay</n1:AcknowledgmentReason>
-      <n1:PromisedDeliveryDate>2027-01-28T00:00:00Z</n1:PromisedDeliveryDate>
+      <n1:PromisedDeliveryDate>2027-01-31T00:00:00Z</n1:PromisedDeliveryDate>
     </n1:Acknowledgments>
   </n1:Lines>
   <n1:Lines>
