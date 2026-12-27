@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { request, useAction, useLoad, useName } from "../api.js";
 import { OUTCOMES, number, time } from "../format.js";
-import { Differences, ErrorNote, Loaded, Outcome, Reason } from "../ui.jsx";
+import { Differences, Empty, ErrorNote, Loaded, Outcome } from "../ui.jsx";
 
 export default function Rules() {
   const rules = useLoad("/rules");
   return (
     <>
       <Writer onSaved={rules.reload} />
-      <Loaded state={rules} isEmpty={(d) => d.length === 0} empty="No rules yet. Write one above.">
+      <Loaded state={rules} isEmpty={(d) => d.length === 0} empty={<Empty title="No rules yet">Write one above in plain English. It decides nothing until you have tested, approved and activated it.</Empty>}>
         {(versions) =>
           Object.values(Object.groupBy(versions, (v) => v.rule_id))
             .reverse()
@@ -175,7 +175,7 @@ function Steps({ rule, reload }) {
   );
 }
 
-function DryRun({ summary, at, open }) {
+export function DryRun({ summary, at, open }) {
   const { counts, total, changed, changes, samples } = summary;
   return (
     <details className="dryrun" open={open}>
@@ -191,17 +191,17 @@ function DryRun({ summary, at, open }) {
           </>
         )}
       </p>
-      <div className="scroll">
-        <table>
+      <div>
+        <table className="cards">
           <thead><tr><th>Would be</th><th>Sample reply</th><th>Differences</th><th>Why</th><th>Before</th></tr></thead>
           <tbody>
             {Object.keys(OUTCOMES).flatMap((outcome) => samples[outcome].map((s) => (
               <tr key={s.message_id}>
-                <td><Outcome value={outcome} /></td>
-                <td>{s.message_id}</td>
-                <td><Differences value={s.differences} /></td>
-                <td><Reason value={s.reason} /></td>
-                <td>{OUTCOMES[s.outcome_now].label}</td>
+                <td data-label="Would be"><Outcome value={outcome} /></td>
+                <td data-label="Sample reply">{s.message_id}</td>
+                <td data-label="Differences"><Differences value={s.differences} /></td>
+                <td data-label="Why">{s.why.slice(s.why.indexOf(": ") + 2)}</td>
+                <td data-label="Before">{OUTCOMES[s.outcome_now].label}</td>
               </tr>
             )))}
           </tbody>

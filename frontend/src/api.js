@@ -1,14 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Call the API. Throws an Error whose message can be shown to the user. */
+/** Call the API with JSON. Throws an Error whose message can be shown to the user. */
 export async function request(path, body) {
+  return call(path, body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Send a supplier's XML exactly as a supplier system would. */
+export const sendXml = (messageId, xml) => call("/acknowledgments", {
+  method: "POST",
+  headers: { "Content-Type": "application/xml", "X-Message-ID": messageId },
+  body: xml,
+});
+
+async function call(path, options) {
   let response;
   try {
-    response = await fetch(`/api${path}`, body === undefined ? {} : {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    response = await fetch(`/api${path}`, options);
   } catch {
     throw new Error("Cannot reach the server. Is it running?");
   }

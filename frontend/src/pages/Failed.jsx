@@ -1,6 +1,6 @@
 import { request, useAction, useLoad } from "../api.js";
 import { day, money, number } from "../format.js";
-import { ErrorNote, Loaded } from "../ui.jsx";
+import { Empty, ErrorNote, Loaded } from "../ui.jsx";
 
 export default function Failed({ overview }) {
   const failed = useLoad("/failed-replies", 3);
@@ -15,20 +15,20 @@ export default function Failed({ overview }) {
   });
   return (
     <>
-      <p className="quiet">These replies failed 3 times. A retry gives 3 new attempts.</p>
       <ErrorNote>{error}</ErrorNote>
-      <Loaded state={failed} isEmpty={(d) => d.total === 0} empty="Nothing has failed.">
+      <Loaded state={failed} isEmpty={(d) => d.total === 0} empty={<Empty title="Nothing has failed">A reply that cannot be processed after 3 attempts appears here, with a Retry button.</Empty>}>
         {(data) => (
-          <div className="panel scroll">
-            <table>
+          <div className="panel">
+            <p className="quiet">These replies failed 3 times. A retry gives 3 new attempts.</p>
+            <table className="cards">
               <thead><tr><th>Message</th><th>Order</th><th>Reply</th><th>Error</th><th /></tr></thead>
               <tbody>
                 {data.replies.map((r) => (
                   <tr key={r.id}>
-                    <td>{r.message_id}</td>
-                    <td>{r.order_id}</td>
-                    <td>{r.item === null ? "No values to compare" : `${number(r.quantity)} × ${r.item}, ${money(r.unit_price)}, ${day(r.delivery_date)}`}</td>
-                    <td className="wrap"><code>{r.last_error}</code></td>
+                    <td data-label="Message">{r.message_id}</td>
+                    <td data-label="Order">{r.order_id}</td>
+                    <td data-label="Reply">{r.item === null ? "No values to compare" : `${number(r.quantity)} × ${r.item}, ${money(r.unit_price)}, ${day(r.delivery_date)}`}</td>
+                    <td className="wrap" data-label="Error"><code>{r.last_error}</code></td>
                     <td><button disabled={busy} onClick={() => retry(r.id)}>Retry</button></td>
                   </tr>
                 ))}

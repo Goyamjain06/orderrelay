@@ -1,4 +1,6 @@
-const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const rupees = new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", trailingZeroDisplay: "stripIfInteger",
+});
 
 // Prices arrive as text and are formatted as text, so no float is involved.
 export const money = (text) => rupees.format(text);
@@ -14,28 +16,6 @@ export const OUTCOMES = {
   auto_accept: { label: "Accepted", icon: "✓" },
   reject: { label: "Rejected", icon: "✕" },
   human_approval: { label: "Needs a human", icon: "!" },
-};
-
-export const REASONS = {
-  rule_matched: "A rule asked for this",
-  no_matching_rule: "No rule matches",
-  rules_disagree: "Matching rules disagree",
-  fields_not_covered: "The rule does not cover every difference",
-  unknown_order: "Unknown order",
-  item_mismatch: "Different item",
-  supplier_rejected: "Rejected by the supplier",
-  backorder: "Backorder",
-  partial_backorder: "Partial backorder",
-  item_hold: "Item on hold",
-  item_substitution: "Item substitution",
-  uom_change: "Unit of measure change",
-  part_number_correction: "Part number correction",
-  unknown_code: "Unknown acknowledgment code",
-  conflicting_message: "The message contradicts itself",
-  unreadable_line: "The line cannot be read safely",
-  po_mismatch: "Does not repeat our PO correctly",
-  unsupported_date: "Not a delivery date",
-  no_lines: "No lines in the message",
 };
 
 /** Cut long decimals for display, and say so, so 5.00002 never looks like 5. */
@@ -65,4 +45,20 @@ export function describe(differences) {
     words.delivery_date = `${days} ${days === 1 ? "day" : "days"} ${delay_days < 0 ? "early" : "late"}`;
   }
   return words;
+}
+
+/** What the supplier changed, with old and new values, such as "50 → 30 units". */
+export function changes(order, line) {
+  const words = describe(line.differences);
+  const list = [];
+  if (!order) return Object.values(words);
+  if (words.item) list.push(`${order.item} → ${line.item}`);
+  if (words.quantity) list.push(`${number(order.quantity)} → ${number(line.quantity)} units`);
+  if (words.unit_price) {
+    const { price_change_percent: change } = line.differences;
+    const sign = change.startsWith("-") ? "−" : "+";
+    list.push(`${money(order.unit_price)} → ${money(line.unit_price)} (${sign}${percent(change)})`);
+  }
+  if (words.delivery_date) list.push(words.delivery_date);
+  return list;
 }

@@ -3,22 +3,24 @@ import { useLoad } from "./api.js";
 import { number } from "./format.js";
 import Audit from "./pages/Audit.jsx";
 import Failed from "./pages/Failed.jsx";
-import Overview from "./pages/Overview.jsx";
+import Home from "./pages/Home.jsx";
+import Operations from "./pages/Operations.jsx";
 import PurchaseOrders from "./pages/PurchaseOrders.jsx";
 import Queue from "./pages/Queue.jsx";
 import Rules from "./pages/Rules.jsx";
 
 const PAGES = {
-  overview: ["Overview", Overview],
+  home: ["Demo", Home],
   orders: ["Purchase orders", PurchaseOrders],
-  queue: ["Approval queue", Queue],
   rules: ["Rules", Rules],
-  failed: ["Failed", Failed],
+  queue: ["Approval queue", Queue],
   audit: ["Audit log", Audit],
+  failed: ["Failed", Failed],
+  operations: ["Operations", Operations],
 };
 const currentPage = () => {
   const name = window.location.hash.slice(1);
-  return name in PAGES ? name : "overview";
+  return name in PAGES ? name : "home";
 };
 
 export default function App() {
@@ -26,10 +28,18 @@ export default function App() {
   const overview = useLoad("/overview", 3);
 
   useEffect(() => {
-    const change = () => setPage(currentPage());
+    const change = () => {
+      setPage(currentPage());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+
+  // On a phone the menu scrolls sideways: keep the current page in view.
+  useEffect(() => {
+    document.querySelector("nav a[aria-current]").scrollIntoView({ block: "nearest", inline: "center" });
+  }, [page]);
 
   const [title, Page] = PAGES[page];
   const badges = {
@@ -39,7 +49,7 @@ export default function App() {
   return (
     <>
       <header>
-        <strong>OrderRelay</strong>
+        <a className="brand" href="#home">OrderRelay</a>
         <nav>
           {Object.entries(PAGES).map(([name, [label]]) => (
             <a key={name} href={`#${name}`} aria-current={name === page ? "page" : undefined}>
@@ -50,7 +60,7 @@ export default function App() {
         </nav>
       </header>
       <main>
-        <h1>{title}</h1>
+        {page !== "home" && <h1>{title}</h1>}
         <Page overview={overview} />
       </main>
     </>

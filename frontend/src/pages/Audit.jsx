@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLoad } from "../api.js";
 import { OUTCOMES, time } from "../format.js";
-import { Differences, Loaded, Outcome, Reason } from "../ui.jsx";
+import { Differences, Empty, Loaded, Result } from "../ui.jsx";
 
 const PAGE_SIZE = 25;
 
@@ -22,28 +22,28 @@ export default function Audit() {
           {Object.entries(OUTCOMES).map(([name, { label }]) => <option key={name} value={name}>{label}</option>)}
         </select>
       </label>
-      <Loaded state={log} isEmpty={(d) => d.decisions.length === 0} empty="No decisions to show.">
+      <Loaded state={log} isEmpty={(d) => d.decisions.length === 0} empty={outcome ? "No decisions with this outcome." : <Empty title="No decisions yet">Every decision is kept here for good: the rule and version, the differences it saw, and any human review.</Empty>}>
         {() => (
-          <div className="panel scroll">
-            <table>
+          <div className="panel">
+            <table className="cards">
               <thead>
-                <tr><th>Time</th><th>Reply</th><th>Outcome</th><th>Decided by</th><th>Differences</th><th>Human review</th></tr>
+                <tr><th>Time</th><th>Reply</th><th>Result</th><th>Decided by</th><th>Differences</th><th>Human review</th></tr>
               </thead>
               <tbody>
                 {rows.map((d) => (
                   <tr key={d.decision_id}>
-                    <td className="nowrap">{time(d.decided_at)}</td>
-                    <td className="nowrap">{d.message_id}<br /><small>{d.order_id}</small></td>
-                    <td><Outcome value={d.outcome} /><br /><small><Reason value={d.reason} /></small></td>
-                    <td><DecidedBy decision={d} /></td>
-                    <td><Differences value={d.differences} /></td>
-                    <td>
+                    <td data-label="Time">{time(d.decided_at)}</td>
+                    <td className="nowrap" data-label="Reply">{d.message_id}<br /><small>{d.order_id}</small></td>
+                    <td data-label="Result"><Result line={d} history /></td>
+                    <td data-label="Decided by"><DecidedBy decision={d} /></td>
+                    <td data-label="Differences"><Differences value={d.differences} /></td>
+                    <td data-label="Human review">
                       {d.review ? (
                         <>
                           {d.review.action === "approve" ? "Approved" : "Rejected"} by {d.review.reviewer}
                           {d.review.note && <><br /><small>{d.review.note}</small></>}
                         </>
-                      ) : d.outcome === "human_approval" ? <span className="quiet">Waiting</span> : "–"}
+                      ) : d.superseded ? <>Superseded by {d.replaced_by}</> : d.outcome === "human_approval" ? <span className="quiet">Waiting</span> : "–"}
                     </td>
                   </tr>
                 ))}
@@ -64,7 +64,7 @@ function DecidedBy({ decision }) {
   if (decision.rule_id) {
     const clause = decision.matched_rules.find(
       (m) => m.rule_id === decision.rule_id && !m.uncovered_fields?.length);
-    return <>{decision.rule_name} <b>v{decision.rule_version}</b><br /><small>{clause?.clause_id}</small></>;
+    return <span>{decision.rule_name} <b>v{decision.rule_version}</b><small className="block">{clause?.clause_id}</small></span>;
   }
   if (decision.matched_rules.length === 0) return <span className="quiet">No rule</span>;
   return (

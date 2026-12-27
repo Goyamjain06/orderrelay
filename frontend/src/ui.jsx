@@ -1,4 +1,4 @@
-import { OUTCOMES, REASONS, describe } from "./format.js";
+import { OUTCOMES, changes, day, describe, money, number } from "./format.js";
 
 export function Outcome({ value }) {
   const { label, icon } = OUTCOMES[value];
@@ -55,4 +55,110 @@ export function Acknowledgments({ value }) {
   ));
 }
 
-export const Reason = ({ value }) => REASONS[value] ?? value;
+/** An empty page says what belongs there and links to the demo. */
+export function Empty({ title = "Nothing here yet", children }) {
+  return (
+    <div className="empty">
+      <b>{title}</b>
+      <p>{children}</p>
+      <a className="button" href="#home">Open the demo</a>
+    </div>
+  );
+}
+
+/** One plain sentence. With `history`, what was decided then, even if replaced. */
+export function Result({ line, history }) {
+  if (line.superseded && !history) {
+    return (
+      <span className="result superseded">
+        <span className="dot" aria-hidden="true">↻</span>
+        <span>
+          Superseded: the supplier sent a newer answer ({line.replaced_by})
+          {line.why && <small className="block">Earlier result: {line.why}</small>}
+        </span>
+      </span>
+    );
+  }
+  if (!line.why) {
+    return <span className="quiet">{line.status === "failed" ? "Failed, see the Failed page" : "Being checked…"}</span>;
+  }
+  return (
+    <span className={`result ${line.outcome}`}>
+      <span className="dot" aria-hidden="true">{OUTCOMES[line.outcome].icon}</span>
+      <span>
+        {line.why}
+        {line.action && (
+          <small className="block">{line.action === "approve" ? "Approved" : "Rejected"} by {line.reviewer}</small>
+        )}
+        {line.replaced_by && !history && <small className="block">Later replaced by {line.replaced_by}</small>}
+      </span>
+    </span>
+  );
+}
+
+export function Ordered({ order }) {
+  if (!order) return <span className="quiet">Not on this PO</span>;
+  return (
+    <>
+      <b>{order.item}</b>
+      <small className="block">{number(order.quantity)} units at {money(order.unit_price)}</small>
+      <small className="block">due {day(order.delivery_date)}</small>
+    </>
+  );
+}
+
+function Answer({ order, line }) {
+  // No values to compare: show the supplier's own codes instead.
+  if (!line.differences || line.differences.compared === false || line.item === null) {
+    return <Acknowledgments value={line.acknowledgments} />;
+  }
+  const list = changes(order, line);
+  const reasons = line.acknowledgments.map((a) => a.AcknowledgmentReason).filter(Boolean).join(", ");
+  return (
+    <>
+      {list.length === 0 ? "As ordered" : list.map((text) => <span key={text} className="diff">{text}</span>)}
+      {reasons && <small className="block">{reasons}</small>}
+    </>
+  );
+}
+
+/** Ordered against answered, one row per line. Used by the demo and the PO page. */
+export function LineTable({ ordered, lines, missing = [], results = true }) {
+  const find = (value) => ordered.find((o) => o.line_number === Number(value));
+  return (
+    <table className="cards lines">
+      <thead>
+        <tr><th>Line</th><th>Ordered</th><th>Supplier's answer</th>{results && <th>Result</th>}</tr>
+      </thead>
+      <tbody>
+        {lines.map((line, index) => (
+          <tr key={index}>
+            <td data-label="Line">{line.line_number ?? "–"}</td>
+            <td data-label="Ordered"><Ordered order={find(line.line_number)} /></td>
+            <td data-label="Supplier's answer"><Answer order={find(line.line_number)} line={line} /></td>
+            {results && <td data-label="Result"><Result line={line} /></td>}
+          </tr>
+        ))}
+        {missing.map((value) => (
+          <tr key={`missing-${value}`}>
+            <td data-label="Line">{value}</td>
+            <td data-label="Ordered"><Ordered order={find(value)} /></td>
+            <td data-label="Supplier's answer" className="quiet">No answer yet</td>
+            {results && <td data-label="Result">–</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function ChangeOrder({ value }) {
+  return (
+    <section className="changeorder">
+      <h3>Change order for the accepted changes</h3>
+      <p><span className="tag">{value.label}</span></p>
+      <pre>{JSON.stringify(value.changePurchaseOrder, null, 2)}</pre>
+      <p className="quiet">An ERP would fill in {value.filled_in_by_erp.join(" and ")} itself.</p>
+    </section>
+  );
+}

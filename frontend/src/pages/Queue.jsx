@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { request, useAction, useLoad, useName } from "../api.js";
 import { day, describe, money, number } from "../format.js";
-import { Acknowledgments, ErrorNote, Loaded, Reason } from "../ui.jsx";
+import { Acknowledgments, Empty, ErrorNote, Loaded, Ordered, Result } from "../ui.jsx";
 
 const FIELDS = [
   ["item", "Item", (v) => v],
@@ -26,7 +26,9 @@ export default function Queue({ overview }) {
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Needed to approve or reject" />
       </label>
       <Loaded state={queue} isEmpty={(d) => d.decisions.length === 0}
-        empty={after ? "No more replies after this point." : "Nothing is waiting for you."}>
+        empty={after ? "No more replies after this point." : (
+          <Empty title="Nothing is waiting for you">When the rules cannot settle a supplier's answer, it waits here for a person to approve or reject.</Empty>
+        )}>
         {(data) => (
           <>
             <p className="quiet">{number(data.total)} waiting, oldest first</p>
@@ -63,29 +65,27 @@ function Card({ decision, name, onDone }) {
     <article className="panel">
       <div className="row between">
         <h2>{decision.order_id} <small>{decision.message_id}</small></h2>
-        <span className="reason">
-          <Reason value={decision.reason} />
-          {decision.rule_name && <>: {decision.rule_name} v{decision.rule_version}</>}
-        </span>
+        {decision.rule_name && <span className="quiet">Rule: {decision.rule_name}</span>}
       </div>
-      <table className="compare">
+      <Result line={decision} />
+      {compared && <table className="compare">
         <thead><tr><th /><th>Order</th><th>Supplier's reply</th><th>Difference</th></tr></thead>
         <tbody>
           {FIELDS.map(([field, label, show]) => (
             <tr key={field} className={words[field] ? "changed" : undefined}>
               <th>{label}</th>
               <td>{order ? show(order[field]) : "–"}</td>
-              <td>{compared ? show(reply[field]) : "–"}</td>
-              <td>{!compared ? "not compared" : words[field] ?? (order ? "same" : "no order found")}</td>
+              <td>{show(reply[field])}</td>
+              <td>{words[field] ?? (order ? "same" : "no order found")}</td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>}
       {!compared && (
-        <>
-          <p>{decision.detail}</p>
-          <Acknowledgments value={decision.acknowledgments} />
-        </>
+        <div className="columns">
+          <div><h3>Ordered</h3><Ordered order={order} /></div>
+          <div><h3>What the supplier sent</h3><Acknowledgments value={decision.acknowledgments} /></div>
+        </div>
       )}
       <ErrorNote>{error}</ErrorNote>
       <div className="row">

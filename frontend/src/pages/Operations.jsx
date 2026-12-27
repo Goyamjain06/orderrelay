@@ -1,9 +1,11 @@
 import { OUTCOMES, number } from "../format.js";
-import { Loaded, Outcome } from "../ui.jsx";
+import { Empty, Loaded, Outcome } from "../ui.jsx";
 
-export default function Overview({ overview }) {
+export default function Operations({ overview }) {
   return (
-    <Loaded state={overview}>
+    <Loaded state={overview}
+      isEmpty={(d) => d.pending + d.failed + Object.values(d.outcomes).reduce((a, b) => a + b, 0) === 0}
+      empty={<Empty>Counts of accepted, rejected and waiting replies appear here once suppliers answer.</Empty>}>
       {(data) => {
         const total = Object.values(data.outcomes).reduce((a, b) => a + b, 0);
         return (
