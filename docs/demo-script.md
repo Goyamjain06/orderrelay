@@ -4,23 +4,32 @@
 
 ```bash
 docker compose up -d --build --wait db api worker web
-docker compose run --rm api python -m app.fake_data --count 1000 --seed 42
 docker compose run --rm api python -m app.convert "Reject anything over 20 days late"
 ```
 
-The last command loads the model into memory, so the first conversion on camera is quick. It saves nothing. Open http://localhost:3000 and keep a terminal next to it.
+The last command loads the model into memory, so the conversion on camera is quick. It saves nothing. Start with no active rules. Open http://localhost:3000/#orders and keep a terminal next to it.
+
+Create the purchase order, and prepare this command to send the supplier's XML:
+
+```bash
+curl -H "Content-Type: application/json" --data-binary @samples/purchase-order.json http://localhost:8000/purchase-orders
+
+send() { curl -H "X-Message-ID: $1" -H "Content-Type: application/xml" --data-binary @samples/acknowledgment.xml http://localhost:8000/acknowledgments; echo; }
+```
 
 ## Script
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | Overview page | "A company orders 100 laptops. The supplier replies: 80 available, 3 days late, 500 rupees more per unit. Checking thousands of replies like this by hand is slow. OrderRelay checks them with rules that a manager writes in English." |
-| 0:15 | Approval queue | "Every order is compared with its reply, and the differences are highlighted. No rule is active yet, so everything waits for a person." |
-| 0:25 | Rules. Type "accept small delays", click **Convert to a draft** | "If a rule is vague, it asks a question. It does not guess a number, and it saves nothing." |
-| 0:38 | Type "Accept delays up to 3 days if the price is the same. Send anything above a 5% price increase for approval." Convert | "A local language model turns this into JSON, once. The summary on the right is written by code from that JSON, not by the model. So if the model misunderstood, the manager can see it." |
-| 0:55 | Click **Dry run**, point at the counts and samples | "The dry run tests the rule on the 1,000 stored replies and writes no decisions. It shows what would be accepted, what changes, and examples." |
-| 1:08 | Type a name, **Approve**, then **Activate** | "Only an approved rule can be active. From here, plain Python makes every decision. The worker never calls the model." |
-| 1:18 | Terminal: `docker compose run --rm api python -m app.fake_data --count 5000 --seed 7` then at once `docker kill -s KILL orderrelay-worker-1` | "Now 5,000 new replies arrive, and I kill the worker with kill dash nine." |
-| 1:32 | Overview: the waiting number stands still. Terminal: `docker start orderrelay-worker-1` | "The decision, its audit row and the status are saved in one transaction. So nothing is half done. I start the worker, and it continues." |
-| 1:43 | Audit log | "Each decision shows the exact rule and version, and the differences it saw." |
-| 1:50 | README, results section | "In my crash test, 10,000 messages were acknowledged and none were lost or decided twice. The local model got 25 of 30 test rules right, which is why a person approves every rule. Thanks for watching." |
+| 0:00 | `samples/acknowledgment.xml` in an editor | "This is a supplier's answer to a purchase order with three lines. Line 1 is two days late. Line 2 costs 7 percent more. Line 3 is short and two weeks late. The field names follow Oracle's public documentation for this message." |
+| 0:18 | Terminal: `send ACK-1`, then `send ACK-1` again | "The raw message and all its lines are saved in one transaction. The same message again creates nothing." |
+| 0:28 | **Purchase orders** page | "Each line is compared by itself. No rule is active yet, so every line waits for a person." |
+| 0:38 | **Rules**. Type "Accept delays up to 3 days if the price is the same. Send price increases above 5% for approval. Reject delays of more than 10 days." Click **Convert to a draft** | "A manager writes the rule in English. A local language model turns it into JSON, once. Code writes this summary from the JSON, so a misunderstanding is visible." |
+| 0:58 | Click **Dry run**, point at the counts | "The dry run tries the rule on the stored lines and writes no decisions: one accept, one reject, one approval." |
+| 1:08 | Type a name, **Approve**, then **Activate** | "Only an approved rule can be active. From here plain Python decides, without the model." |
+| 1:16 | Terminal: `send ACK-2`. Then **Purchase orders** | "The supplier answers again under a new message ID. Now one PO has three results: accepted, needs approval, rejected. Each shows its reason and rule version. The earlier answer keeps its old decisions." |
+| 1:34 | Point at the change order | "For the accepted change, this is the change order an ERP would need. It is a preview. Nothing is connected to an ERP." |
+| 1:42 | **Audit log** | "Every decision keeps the rule, its version and the differences it saw." |
+| 1:50 | README, "Where this fits" | "ERPs already have tolerance rules and approval workflows. This explores plain English rules, a dry run and an audit trail on top. Split schedules and other cases are not handled, and the README lists them." |
+
+The crash test is a good extra if there is time: `python3 benchmarks/run.py crash`.
