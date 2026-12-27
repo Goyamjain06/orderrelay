@@ -5,10 +5,12 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, BrokenBarrierError
 
 import pytest
 from sqlalchemy import text
 
+import app.rules_api as rules_api
 import app.worker as worker
 from app.db import engine
 from app.fake_data import generate, load
@@ -193,10 +195,26 @@ def test_dry_run_is_stale_after_the_active_rules_change(flow, replies):
     assert flow.activate(approved).status_code == 200
 
 
-def test_two_activations_at_once_cannot_both_use_the_old_dry_run(flow, replies):
+def test_two_activations_at_once_cannot_both_use_the_old_dry_run(
+    flow, replies, monkeypatch
+):
     keys = [flow.create(), flow.create(LATE_REJECT)]
     for key in keys:
         flow.dry_run(key), flow.approve(key)
+
+    # Hold each request between its check and its write, so that without the
+    # table lock both would pass the check before either one writes.
+    both_checked = Barrier(2)
+    real_check = rules_api._require_fresh_dry_run
+
+    def check_then_wait(conn, row):
+        real_check(conn, row)
+        try:
+            both_checked.wait(timeout=0.5)
+        except BrokenBarrierError:
+            pass  # expected: the lock keeps the other request out
+
+    monkeypatch.setattr(rules_api, "_require_fresh_dry_run", check_then_wait)
     with ThreadPoolExecutor(2) as pool:
         codes = sorted(r.status_code for r in pool.map(flow.activate, keys))
     assert codes == [200, 409]
