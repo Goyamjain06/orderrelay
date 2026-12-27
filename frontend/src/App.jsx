@@ -3,10 +3,12 @@ import { useLoad } from "./api.js";
 import { number } from "./format.js";
 import Overview from "./pages/Overview.jsx";
 import Queue from "./pages/Queue.jsx";
+import Rules from "./pages/Rules.jsx";
 
 const PAGES = {
   overview: ["Overview", Overview],
   queue: ["Approval queue", Queue],
+  rules: ["Rules", Rules],
 };
 const currentPage = () => {
   const name = window.location.hash.slice(1);
