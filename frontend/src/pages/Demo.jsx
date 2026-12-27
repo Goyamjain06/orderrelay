@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { request, sendXml, useAction, useLoad, useName } from "../api.js";
-import { orderName, time } from "../format.js";
-import { ChangeOrder, Cost, Differences, ErrorNote, Examples, LineTable, Loaded, Result, StartDemo, recordedLabel } from "../ui.jsx";
+import { OUTCOMES, number, orderName, time } from "../format.js";
+import { CODE_LINK, RESULTS_LINK } from "../results.js";
+import { ChangeOrder, Cost, Differences, ErrorNote, Examples, LineTable, Loaded, Outcome, Result, StartDemo, recordedLabel } from "../ui.jsx";
 import { Xml } from "../xml.jsx";
-import { DryRun } from "./Rules.jsx";
+import { Samples } from "./Rules.jsx";
 
 export const STEPS = ["Message", "English rule", "Dry run", "Activate", "Results", "Audit and change order"];
 
@@ -86,7 +87,6 @@ function Steps({ sample, po, rules, reload, onReset, onLeave, problem }) {
           {step < STEPS.length - 1 && done[step] && (
             <button className="main" onClick={() => setStep(step + 1)}>Next: {STEPS[step + 1]}</button>
           )}
-          {step === STEPS.length - 1 && <a className="button" href="#orders">Open the purchase order</a>}
         </div>
       </div>
       <p className="quiet">All data here is made up. Every visitor shares this demo, so do not type anything private.</p>
@@ -162,17 +162,43 @@ function Rule({ sample, rule, ruleId, reload }) {
 function Test({ rule, reload, done }) {
   const { busy, error, run } = useAction();
   const test = () => run(async () => {
-    await request(`/rules/${rule.rule_id}/versions/${rule.version}/dry-run`, {});
+    await request(`/rules/${rule.rule_id}/versions/${rule.version}/dry-run?history=true`, {});
     await reload();
   });
   return (
     <>
       <h2>Try the rule before it decides anything</h2>
-      <p>A dry run applies the rule to the messages already stored. It saves no decisions.</p>
+      <p>
+        A dry run applies the rule to 1,000 past replies and saves no decisions.{" "}
+        <span className="tag">Synthetic history</span> These replies are made up, and a person handled each one.
+      </p>
       <ErrorNote>{error}</ErrorNote>
-      {!done && <button className="main" disabled={busy} onClick={test}>{busy ? "Testing…" : "Run the dry run"}</button>}
-      {rule.dry_run_summary && done && <DryRun summary={rule.dry_run_summary} at={rule.dry_run_at} open />}
+      {!done && <button className="main" disabled={busy} onClick={test}>{busy ? "Testing 1,000 replies…" : "Run the dry run"}</button>}
+      {rule.dry_run_summary && done && <Effect summary={rule.dry_run_summary} />}
     </>
+  );
+}
+
+/** What the rule would have done, straight from the dry run's own counts. */
+function Effect({ summary }) {
+  const { counts, total, changes, samples } = summary;
+  const saved = changes.filter((c) => c.from === "human_approval").reduce((sum, c) => sum + c.count, 0);
+  return (
+    <section className="effect">
+      <p className="headline"><b>{number(saved)}</b> of {number(total)} past replies would no longer need a person</p>
+      <div className="bar" aria-hidden="true">
+        {Object.keys(OUTCOMES).map((name) => counts[name] > 0 && (
+          <span key={name} className={name} style={{ flexGrow: counts[name] }} />
+        ))}
+      </div>
+      <div className="tiles">
+        {Object.keys(OUTCOMES).map((name) => (
+          <div key={name} className="tile"><Outcome value={name} /><b>{number(counts[name])}</b></div>
+        ))}
+      </div>
+      <h3>A few from each group</h3>
+      <Samples samples={samples} />
+    </section>
   );
 }
 
@@ -207,29 +233,31 @@ function Activate({ rule, reload, done }) {
 function Results({ sample, po, latest, reload, done }) {
   const { busy, error, run } = useAction();
   const receive = () => run(async () => {
-    await sendXml(nextId(po), sample.xml);
+    await sendXml(nextId(po), sample.revised.xml);
     await reload();
   });
   return (
     <>
       <h2>One order, a result for every line</h2>
-      <p>A rule decides only messages that arrive after it was activated. So the supplier sends its answer again, as a new message.</p>
+      <p>The supplier sends a revised answer. The new rule decides it, and the older answer is superseded.</p>
       <ErrorNote>{error}</ErrorNote>
-      {!done ? <button className="main" disabled={busy} onClick={receive}>Receive the supplier's new message</button> : (
+      {!done ? <button className="main" disabled={busy} onClick={receive}>Receive the revised answer</button> : (
         <>
-          <LineTable ordered={po.lines} lines={latest.lines} />
-          <p className="quiet">{latest.message_id} is now the current answer. The earlier one is superseded and has left the approval queue.</p>
+          <LineTable ordered={po.lines} lines={latest.lines} earlier={po.messages[1]?.lines} />
+          <p className="quiet">{latest.message_id} is now the current answer. {po.messages[1]?.message_id} is superseded and has left the approval queue.</p>
         </>
       )}
     </>
   );
 }
 
-function Audit({ po, latest }) {
+function Audit({ po, latest, reload }) {
   const log = useLoad("/audit-log?limit=100", 3);
-  const [ready, setReady] = useState(false);
-  const decided = latest.lines.every((l) => l.outcome);
-  useEffect(() => { if (decided) setReady(true); }, [decided]);
+  const { lines } = latest;
+  const decided = lines.every((l) => l.outcome);
+  const waiting = lines.filter((l) => l.outcome === "human_approval" && !l.action);
+  const added = lines.filter((l) => l.action === "approve").map((l) => l.line_number);
+  const reviewed = () => Promise.all([reload(), log.reload()]);
   return (
     <>
       <h2>Every decision is on record, and accepted changes become a change order</h2>
@@ -239,17 +267,59 @@ function Audit({ po, latest }) {
           <Loaded state={log}>
             {(data) => data.decisions.filter((d) => d.message_id.startsWith(`${latest.message_id}#`)).reverse().map((d) => (
               <div key={d.decision_id} className="entry">
-                <Result line={d} history />
+                <Result line={{ ...d, ...d.review }} history />
                 <small className="block">{orderName(d.order_id)}, {time(d.decided_at)}{d.rule_name && `, rule “${d.rule_name}” version ${d.rule_version}`}</small>
                 <Differences value={d.differences} />
                 <Cost value={d.cost_impact} />
+                {d.outcome === "human_approval" && !d.review && !d.superseded && <Review decision={d} onDone={reviewed} />}
               </div>
             ))}
           </Loaded>
         </div>
-        {po.change_order ? <ChangeOrder value={po.change_order} />
-          : <p className="quiet">{ready ? "No accepted line changes the order, so no change order is needed." : "Being checked…"}</p>}
+        {po.change_order ? <ChangeOrder value={po.change_order} added={added} />
+          : <p className="quiet">{decided ? "No accepted line changes the order, so no change order is needed." : "Being checked…"}</p>}
       </div>
+      {decided && waiting.length === 0 && <Summary lines={lines} />}
     </>
+  );
+}
+
+function Review({ decision, onDone }) {
+  const [name, setName] = useName();
+  const { busy, error, run } = useAction();
+  const review = (action) => run(async () => {
+    try {
+      await request(`/decisions/${decision.decision_id}/review`, { action, reviewer: name });
+    } finally {
+      await onDone();
+    }
+  });
+  return (
+    <div className="review">
+      <b>This one is yours to decide.</b>
+      <div className="row">
+        <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" />
+        <button className="good" disabled={busy || !name.trim()} onClick={() => review("approve")}>Approve</button>
+        <button className="bad" disabled={busy || !name.trim()} onClick={() => review("reject")}>Reject</button>
+      </div>
+      <ErrorNote>{error}</ErrorNote>
+    </div>
+  );
+}
+
+function Summary({ lines }) {
+  const parts = [
+    [lines.filter((l) => l.outcome === "auto_accept").length, "accepted by rule"],
+    [lines.filter((l) => l.action).length, "decided by you"],
+    [lines.filter((l) => l.outcome === "reject").length, "rejected by rule"],
+  ].filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}`);
+  return (
+    <section className="summary" role="status">
+      <p className="headline">{parts.join(", ")}, all on record.</p>
+      <div className="row">
+        <a className="button main" href={CODE_LINK}>View the code</a>
+        <a className="button" href={RESULTS_LINK}>See the test results</a>
+      </div>
+    </section>
   );
 }

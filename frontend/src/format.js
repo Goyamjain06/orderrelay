@@ -69,11 +69,17 @@ export function describe(differences) {
   return words;
 }
 
-/** What the supplier changed, with old and new values, such as "50 → 30 units". */
-export function changes(order, line) {
+/** What the supplier changed, with old and new values, such as "50 → 30 units".
+    With `earlier`, the same line in the answer before, also what they revised. */
+export function changes(order, line, earlier) {
   const words = describe(line.differences);
   const list = [];
   if (!order) return Object.values(words);
+  if (earlier) {
+    const was = describe(earlier.differences).delivery_date ?? "on time";
+    const now = words.delivery_date ?? "on time";
+    if (was !== now) words.delivery_date = `${was} → ${now}`;
+  }
   if (words.item) list.push(`${order.item} → ${line.item}`);
   if (words.quantity) list.push(`${number(order.quantity)} → ${number(line.quantity)} units`);
   if (words.unit_price) {

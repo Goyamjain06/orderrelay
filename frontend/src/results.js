@@ -11,4 +11,5 @@ export const RESULTS = [
   `${acknowledged_but_not_stored + acknowledged_but_not_decided} acknowledged messages lost across ${kills.api + kills.worker} kill\u00a0-9s`,
   `${correct} of ${total} English rules converted correctly`,
 ];
-export const RESULTS_LINK = "https://github.com/Goyamjain06/orderrelay#measured-results";
+export const CODE_LINK = "https://github.com/Goyamjain06/orderrelay";
+export const RESULTS_LINK = `${CODE_LINK}#measured-results`;

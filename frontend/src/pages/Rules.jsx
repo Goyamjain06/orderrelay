@@ -193,22 +193,27 @@ export function DryRun({ summary, at, open }) {
           </>
         )}
       </p>
-      <div>
-        <table className="cards">
-          <thead><tr><th>Would be</th><th>Sample reply</th><th>Differences</th><th>Why</th><th>Before</th></tr></thead>
-          <tbody>
-            {Object.keys(OUTCOMES).flatMap((outcome) => samples[outcome].map((s) => (
-              <tr key={s.message_id}>
-                <td data-label="Would be"><Outcome value={outcome} /></td>
-                <td data-label="Sample reply">{orderName(s.order_id)} <small className="block">{messageName(s)}</small></td>
-                <td data-label="Differences"><Differences value={s.differences} /></td>
-                <td data-label="Why">{s.why.slice(s.why.indexOf(": ") + 2)}</td>
-                <td data-label="Before">{OUTCOMES[s.outcome_now].label}</td>
-              </tr>
-            )))}
-          </tbody>
-        </table>
-      </div>
+      <Samples samples={samples} />
     </details>
+  );
+}
+
+/** A few replies from each group, with the plain reason. */
+export function Samples({ samples }) {
+  return (
+    <table className="cards">
+      <thead><tr><th>Would be</th><th>Sample reply</th><th>Differences</th><th>Why</th><th>Before</th></tr></thead>
+      <tbody>
+        {Object.keys(OUTCOMES).flatMap((outcome) => samples[outcome].map((s) => (
+          <tr key={s.message_id}>
+            <td data-label="Would be"><Outcome value={outcome} /></td>
+            <td data-label="Sample reply">{orderName(s.order_id)} <small className="block">{messageName(s)}</small></td>
+            <td data-label="Differences"><Differences value={s.differences} /></td>
+            <td data-label="Why">{s.why.slice(s.why.indexOf(": ") + 2)}</td>
+            <td data-label="Before">{OUTCOMES[s.outcome_now].label}</td>
+          </tr>
+        )))}
+      </tbody>
+    </table>
   );
 }
