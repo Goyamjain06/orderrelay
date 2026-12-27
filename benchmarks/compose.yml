@@ -1,0 +1,6 @@
+# Used by run.py: no fixed ports, so it can run next to the real app.
+services:
+  db:
+    ports: !override []
+  api:
+    ports: !override []
