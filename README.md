@@ -28,7 +28,7 @@ It is a learning project. It is **not connected to any ERP** and is not affiliat
 
 ## Purchase order acknowledgments (XML)
 
-`POST /acknowledgments` accepts a message modelled on Oracle's public documentation for the "Oracle Purchase Order Acknowledgment Inbound Transformation V2" (release 26D). See [the sample](samples/acknowledgment.xml).
+`POST /acknowledgments` accepts a message modelled on Oracle's public documentation for the "Oracle Purchase Order Acknowledgment Inbound Transformation V2" (release 26D). See [the sample](samples/acknowledgment.xml) and the supplier's [revised answer](samples/acknowledgment-revised.xml).
 
 | The supplier sends | Result |
 |---|---|
@@ -141,9 +141,11 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build --
 
 Open **http://localhost:3001** and click **Run the demo**. Six steps on one page lead from the supplier's XML to the change order preview.
 
-The demo has its own database. **Reset demo** brings the sample data back. It exists only in demo mode, and demo mode refuses to start on a database whose name does not end in `_demo` (a host may add four characters, such as `_demo_x7k2`). The demo also resets whenever it starts. If someone else used it in the last 5 minutes, it warns before resetting.
+The dry run in step 3 uses 1,000 past replies, labelled "synthetic history". They come from the fake data generator with the fixed seed 42 and are not tuned to the rule. They are stored as already handled by a "Synthetic reviewer", so they stay out of the approval queue. The counts on the page come from the real dry run.
 
-A [free hosted version](docs/deploy-render.md) is prepared but not deployed. It has no language model: it replays real `qwen3:8b` answers for five example rules, labelled as recorded, and says so for any other text.
+The demo has its own database. **Reset demo** brings the sample data back. It exists only in demo mode, and demo mode refuses to start on a database whose name does not end in `_demo`. The demo also resets whenever it starts. If someone else used it in the last 5 minutes, it warns before resetting.
+
+A [free hosted version](docs/deploy-render.md) is prepared but not deployed. It runs Postgres, the API and the worker in one container and loses its data at every restart. **That is for a throwaway demo and is not a production setup.** Everywhere else, including the benchmarks, Postgres is a separate service. It has no language model: it replays real `qwen3:8b` answers for five example rules, labelled as recorded, and says so for any other text.
 
 ## Run the real app
 
@@ -322,8 +324,8 @@ Some mistakes are easy to miss, such as "more than" becoming "at least". That is
 | `backend/app/rules_api.py`, `dry_run.py` | draft, dry run, approve, activate, deactivate |
 | `frontend/` | the React dashboard |
 | `benchmarks/` | benchmark scripts, the 30 rules and raw results |
-| `backend/app/demo.py`, `demo_guard.py`, `sample.py` | demo mode, its limits and its sample data |
-| `Dockerfile`, `deploy/`, `render.yaml` | the hosted demo in one container |
+| `backend/app/demo.py`, `demo_guard.py`, `sample.py`, `history.py` | demo mode, its limits, its sample data and the synthetic history |
+| `Dockerfile`, `deploy/`, `render.yaml` | the hosted demo in one container, Postgres included (throwaway data only) |
 | `backend/app/newest_ack.py`, `why.py` | which answer is current, and the plain reason for each result |
-| `samples/` | the sample purchase order and acknowledgment, to read |
+| `samples/` | the sample purchase order, the acknowledgment and its revision, to read |
 | `docs/demo-script.md` | a 2-minute demo script |

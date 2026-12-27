@@ -13,11 +13,11 @@ The last command loads the model into memory, so the conversion on camera is qui
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | Home page | "You ordered three items. The supplier changed all three: two days late, 7 percent dearer, and 20 units short and two weeks late. Accept, reject, or ask a human?" |
+| 0:00 | Home page | "You ordered three items. The supplier changed all three: five days late, 7 percent dearer, and 20 units short and two weeks late. Accept, reject, or ask a human?" |
 | 0:14 | **Run the demo**. Point at the XML, then the lines beside it. Click **Receive this message** | "This is the supplier's XML. The field names follow Oracle's public documentation. The message and all its lines are saved in one transaction. There is no rule yet, so everything waits for a person." |
 | 0:32 | **English rule**. Click **Convert to a rule** | "A manager writes the rule in plain English. A local language model turns it into a strict rule, once. Code writes this summary from the result, so a misunderstanding is visible." |
-| 0:52 | **Dry run** | "The dry run tries it on the stored lines and decides nothing: one accept, one reject, one for a person." |
+| 0:52 | **Dry run** | "Before it decides anything, a dry run tries it on 1,000 past replies. They are synthetic, made with a fixed seed. 426 of them would no longer need a person. None is rejected, because none is more than 10 days late." |
 | 1:04 | **Activate**. Type a name | "Only an approved rule can be active. From here plain code decides, without the model." |
-| 1:14 | **Results**. Click **Receive the supplier's new message** | "The supplier answers again. One order, three results, each with its reason and rule version. The older answer is superseded, so nobody can approve it by mistake." |
-| 1:32 | **Audit and change order** | "Every decision is on record. For the accepted change, this is the change order an ERP would need. It is a preview, and nothing is connected to an ERP." |
+| 1:14 | **Results**. Click **Receive the revised answer** | "The supplier sends a revised answer. The laptops are now two days late instead of five. One order, three results, each with its reason and rule version. The older answer is superseded, so nobody can approve it by mistake." |
+| 1:32 | **Audit and change order**. Type a name, click **Approve** on line 2 | "The price rise is mine to decide. I approve it, and it joins the change order an ERP would need. This is a preview, and nothing is connected to an ERP. One accepted by rule, one decided by me, one rejected by rule, all on record." |
 | 1:46 | README, "Where this fits" | "ERPs already have tolerance rules and approval workflows. This explores plain English rules, a dry run and an audit trail on top. What it does not handle, such as split schedules, is listed in the README." |
