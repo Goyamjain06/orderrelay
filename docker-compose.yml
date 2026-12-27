@@ -69,6 +69,14 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # The dashboard: http://localhost:3000
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:3000:80"
+    depends_on:
+      - api
+
   # Run with: docker compose run --rm --build tests
   tests:
     build:
