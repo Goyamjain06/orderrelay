@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { useLoad } from "./api.js";
 import { number } from "./format.js";
 import Overview from "./pages/Overview.jsx";
+import Queue from "./pages/Queue.jsx";
 
 const PAGES = {
   overview: ["Overview", Overview],
+  queue: ["Approval queue", Queue],
 };
 const currentPage = () => {
   const name = window.location.hash.slice(1);
