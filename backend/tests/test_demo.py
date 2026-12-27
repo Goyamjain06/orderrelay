@@ -2,14 +2,15 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from datetime import date, timedelta
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 
-from app import sample
+from app import demo_guard, sample
 from app.ack_plan import plan
 from app.ack_xml import read_ack
 from app.db import engine
@@ -38,8 +39,10 @@ def test_demo_mode_refuses_a_real_database():
     assert "must end in _demo" in result.stderr
 
 
-def test_demo_mode_fills_an_empty_demo_database():
-    url = engine.url.set(database=f"{engine.url.database}_demo")
+@pytest.mark.parametrize("ending", ["_demo", "_demo_x7k2"])  # Render may add its own
+def test_demo_starts_clean_every_time(ending):
+    url = engine.url.set(database=f"{engine.url.database}{ending}",
+                         drivername="postgresql")  # as hosts write it
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}"'))
         conn.execute(text(f'CREATE DATABASE "{url.database}" TEMPLATE template0'))
@@ -47,10 +50,109 @@ def test_demo_mode_fills_an_empty_demo_database():
         try:
             subprocess.run(["alembic", "upgrade", "head"], check=True,
                            capture_output=True, env={**os.environ, **env})
-            result = start(DEMO_MODE="true", **env)
-            assert "/demo/reset" in result.stdout, result.stderr
+            demo = create_engine(url.set(drivername="postgresql+psycopg"))
+            for _ in range(2):
+                result = start(DEMO_MODE="true", **env)
+                assert "/demo/reset" in result.stdout, result.stderr
+                with demo.begin() as db:
+                    assert db.execute(text("SELECT count(*) FROM orders")).scalar_one() == 3
+                    db.execute(text("INSERT INTO rules (name) VALUES ('left over')"))
+                    db.execute(text("DELETE FROM orders WHERE line_number = 3"))
+            demo.dispose()
         finally:
             conn.execute(text(f'DROP DATABASE "{url.database}" WITH (FORCE)'))
+
+
+@pytest.fixture
+def shared():
+    """A small app with only the demo routes and the limits."""
+    demo_guard.forget()
+    app = FastAPI()
+    app.include_router(demo_only)
+    app.add_middleware(demo_guard.DemoGuard)
+
+    @app.post("/echo")
+    async def echo(request: Request):
+        return len(await request.body())
+
+    @app.get("/read")
+    def read():
+        return "ok"
+
+    with TestClient(app) as test_client:
+        yield test_client
+    demo_guard.forget()
+
+
+def by(visitor, **more):
+    return {"X-Visitor": visitor, **more}
+
+
+def test_warns_before_wiping_someone_elses_run(shared, monkeypatch):
+    assert shared.post("/demo/reset", headers=by("a")).status_code == 200
+    assert shared.post("/demo/reset", headers=by("a")).status_code == 200  # their own
+    refused = shared.post("/demo/reset", headers=by("b"))
+    assert refused.status_code == 409 and refused.json()["in_use"] is True
+    assert "less than a minute ago" in refused.json()["detail"]
+
+    now = demo_guard.time.monotonic()
+    monkeypatch.setattr(demo_guard.time, "monotonic", lambda: now + 130)
+    assert "2 minutes ago" in shared.post("/demo/reset", headers=by("b")).json()["detail"]
+    monkeypatch.setattr(demo_guard.time, "monotonic", lambda: now + 301)
+    assert shared.post("/demo/reset", headers=by("b")).status_code == 200
+    assert shared.post("/demo/reset", headers=by("c"), json={"force": True}).status_code == 200
+
+
+def test_size_limit(shared):
+    assert shared.post("/echo", content=b"x" * 16384).json() == 16384
+    assert shared.post("/echo", content=b"x" * 16385).status_code == 413
+    chunks = (b"x" * 7000 for _ in range(3))  # no Content-Length
+    assert shared.post("/echo", content=chunks).status_code == 413
+
+
+def test_rate_limits(shared, monkeypatch):
+    now = demo_guard.time.monotonic()
+    monkeypatch.setattr(demo_guard.time, "monotonic", lambda: now)
+    one = {"X-Forwarded-For": "1.1.1.1"}
+    assert [shared.post("/echo", headers=one).status_code for _ in range(41)] == [200] * 40 + [429]
+    assert shared.get("/read", headers=one).status_code == 200  # reads are counted apart
+    assert shared.post("/echo", headers={"X-Forwarded-For": "2.2.2.2"}).status_code == 200
+    # Pretending to be many addresses does not help.
+    codes = [shared.post("/echo", headers={"X-Forwarded-For": f"3.0.0.{i}"}).status_code
+             for i in range(200)]
+    assert codes[-1] == 429
+    monkeypatch.setattr(demo_guard.time, "monotonic", lambda: now + 60)
+    assert shared.post("/echo", headers=one).status_code == 200
+
+
+def test_a_full_demo_can_still_be_reset(shared, monkeypatch):
+    monkeypatch.setattr(demo_guard, "WRITES_PER_RUN", 2)
+    codes = [shared.post("/echo", headers=by("a")).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    assert shared.post("/demo/reset", headers=by("a")).status_code == 200
+    assert shared.post("/echo", headers=by("a")).status_code == 200
+
+
+def test_reset_while_the_worker_is_busy(shared, client):
+    """No deadlock, no error, and nothing of the old run is left."""
+    stop = threading.Event()
+
+    def work():
+        while not stop.is_set():
+            decide_everything()
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    try:
+        for number in range(15):
+            xml = sample.acknowledgment(date.today())
+            client.post("/acknowledgments", content=xml, headers={"X-Message-ID": f"A{number}"})
+            assert shared.post("/demo/reset", headers=by("a")).status_code == 200
+            assert count("ack_messages") == 0
+    finally:
+        stop.set()
+        worker.join(10)
+    assert (count("orders"), count("replies"), count("decisions")) == (3, 0, 0)
 
 
 def test_reset_restores_only_the_sample(client, activate_rule):
@@ -61,7 +163,7 @@ def test_reset_restores_only_the_sample(client, activate_rule):
                                  "unit_price": "1", "delivery_date": "2027-01-01"})
     with TestClient(app) as demo:
         for _ in range(2):  # also when used again after a full run
-            assert demo.post("/demo/reset").status_code == 200
+            assert demo.post("/demo/reset", headers=by("a")).status_code == 200
             assert {t: count(t) for t in TABLES if count(t)} == {"orders": 3}
             xml = client.get("/sample").json()["xml"]
             client.post("/acknowledgments", content=xml, headers={"X-Message-ID": "ACK-1"})

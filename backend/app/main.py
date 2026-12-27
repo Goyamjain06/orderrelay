@@ -7,9 +7,10 @@ from sqlalchemy import text
 from app.ack_api import router as ack_router
 from app.convert import ConversionFailed
 from app.db import engine
-from app.demo import demo_mode, demo_only, fill_if_empty, public
+from app.demo import demo_mode, demo_only, public, start_clean
+from app.demo_guard import DemoGuard
 from app.decisions_api import router as decisions_router
-from app.llm import LLMError, LLMTimeout
+from app.llm import LLMError, LLMTimeout, NotRecorded
 from app.rules_api import router as rules_router
 from app.schemas import INT8_MAX, OrderIn, ReplyIn, money_text
 
@@ -20,7 +21,8 @@ app.include_router(ack_router)
 app.include_router(public)
 if demo_mode():
     app.include_router(demo_only)
-    fill_if_empty()
+    app.add_middleware(DemoGuard)
+    start_clean()
 
 
 def _llm_problem(status: int, what: str):
@@ -29,6 +31,11 @@ def _llm_problem(status: int, what: str):
             {"detail": f"{what} No rule was saved. ({error})"}, status_code=status
         )
     return handler
+
+
+@app.exception_handler(NotRecorded)
+def _not_recorded(_request, error):
+    return JSONResponse({"detail": str(error)}, status_code=422)
 
 
 app.add_exception_handler(LLMTimeout, _llm_problem(504, "The model took too long."))

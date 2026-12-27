@@ -1,20 +1,27 @@
 """The home page example, and "Reset demo", which exists only in demo mode.
 
 Demo mode wipes and refills its database, so it refuses to start on any
-database whose name does not end in "_demo".
+database whose name does not end in "_demo". A host may add its own ending
+to the name, such as "_demo_x7k2".
 """
 
 import os
+import re
+import threading
 from datetime import date, timedelta
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Connection, text
+from sqlalchemy.exc import OperationalError
 
-from app import sample
+from app import demo_guard, sample
 from app.ack_plan import plan
 from app.ack_xml import read_ack
 from app.compare import compare
 from app.db import engine
+from app.llm import RecordedProvider
 from app.schemas import PurchaseOrderIn, money_text
 
 public = APIRouter(tags=["demo"])
@@ -27,7 +34,7 @@ TABLES = ("human_reviews", "audit_log", "decisions", "ack_lines", "ack_messages"
 def demo_mode() -> bool:
     if os.environ.get("DEMO_MODE", "").lower() != "true":
         return False
-    if not (engine.url.database or "").endswith("_demo"):
+    if not re.search(r"_demo(_[a-z0-9]{4})?$", engine.url.database or ""):
         raise RuntimeError(
             f"DEMO_MODE deletes data, so it refuses to use {engine.url.database!r}: "
             "the database name must end in _demo")
@@ -51,21 +58,50 @@ def save_purchase_order(conn: Connection, po: PurchaseOrderIn) -> None:
 def reset(conn: Connection) -> None:
     """Back to the sample order and nothing else. IDs are not reused, so a
     worker that is finishing an old reply cannot touch a new one."""
+    # The table the worker locks first. Taking it first too means waiting for
+    # the worker's current reply instead of a deadlock with it.
+    conn.execute(text("LOCK TABLE replies IN ACCESS EXCLUSIVE MODE"))
     conn.execute(text(f"TRUNCATE {', '.join(TABLES)}"))
     save_purchase_order(
         conn, PurchaseOrderIn.model_validate(sample.purchase_order(date.today())))
 
 
-def fill_if_empty() -> None:
-    with engine.begin() as conn:
-        if not conn.execute(text("SELECT count(*) FROM orders")).scalar_one():
-            reset(conn)
+def start_clean() -> None:
+    """Reset now, and try again if a request was half way through a change."""
+    for attempt in (1, 2, 3):
+        try:
+            with engine.begin() as conn:
+                reset(conn)
+            break
+        except OperationalError:  # Postgres ended a deadlock
+            if attempt == 3:
+                raise
+    demo_guard.forget()
+
+
+class Reset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    force: bool = False
+
+
+_one_reset = threading.Lock()
 
 
 @demo_only.post("/demo/reset")
-def reset_demo():
-    with engine.begin() as conn:
-        reset(conn)
+def reset_demo(request: Request, body: Reset | None = None):
+    """Everyone shares one demo, so say so before wiping someone else's run."""
+    visitor = demo_guard.visitor_of(request.scope)
+    with _one_reset:
+        minutes = demo_guard.minutes_since_someone_else(visitor)
+        if minutes is not None and not (body and body.force):
+            when = "less than a minute" if minutes == 0 else (
+                f"{minutes} minute{'' if minutes == 1 else 's'}")
+            return JSONResponse(status_code=409, content={
+                "in_use": True,
+                "detail": f"Someone else used this shared demo {when} ago. "
+                          "Starting again deletes what they did."})
+        start_clean()
+        demo_guard.note_write(visitor)  # this visitor is using it now
     return {"result": "reset", "po_number": sample.PO_NUMBER}
 
 
@@ -93,7 +129,17 @@ def get_sample():
         "lines": lines,
         "xml": xml,
         "rule": sample.RULE,
+        "recorded": _recorded(),
     }
+
+
+def _recorded() -> dict | None:
+    """Which model answers are replayed, if this server has no model."""
+    if os.environ.get("LLM_PROVIDER") != "recorded":
+        return None
+    provider = RecordedProvider()
+    return {"model": provider.model, "recorded_at": provider.recorded_at,
+            "examples": list(provider.answers)}
 
 
 def _day_of_sample_order() -> date:
