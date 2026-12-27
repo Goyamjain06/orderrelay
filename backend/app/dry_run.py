@@ -8,6 +8,7 @@ from sqlalchemy import Connection, text
 
 from app.compare import compare
 from app.decide import ActiveRule, Decision, decide
+from app.why import clauses_of, why
 
 OUTCOMES = ("auto_accept", "reject", "human_approval")
 SAMPLES_PER_GROUP = 3
@@ -25,6 +26,7 @@ def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule
     The candidate replaces its own older version, exactly as activation would.
     """
     proposed = [r for r in active if r.rule_id != candidate.rule_id] + [candidate]
+    clauses = clauses_of((r.rule_id, r.version, r.definition) for r in proposed)
     counts, changes = Counter(), Counter()
     samples = {outcome: [] for outcome in OUTCOMES}
 
@@ -44,6 +46,8 @@ def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule
                 "message_id": reply["message_id"],
                 "order_id": reply["order_id"],
                 "reason": after.reason,
+                "why": why(after.outcome, after.reason, after.matched_rules, clauses,
+                           reply["detail"]),
                 "outcome_now": before.outcome,
                 "matched_rules": after.matched_rules,
                 "differences": differences.as_json() if differences else None,
@@ -67,11 +71,12 @@ def _latest_replies(conn: Connection, limit: int):
     rows = conn.execute(
         text("""
             SELECT r.message_id, r.order_id, r.item, r.quantity, r.unit_price,
-                   r.delivery_date, r.preset_outcome, r.preset_reason,
+                   r.delivery_date, r.preset_outcome, r.preset_reason, l.detail,
                    o.order_id IS NOT NULL AS order_found,
                    o.item AS o_item, o.quantity AS o_quantity,
                    o.unit_price AS o_unit_price, o.delivery_date AS o_delivery_date
             FROM replies r LEFT JOIN orders o USING (order_id)
+            LEFT JOIN ack_lines l ON l.reply_id = r.id
             ORDER BY r.id DESC LIMIT :limit
         """),
         {"limit": limit},

@@ -10,12 +10,20 @@ from typing import Any
 LABEL = "Preview, not connected to an ERP"
 
 
-def preview(message: Mapping[str, Any], lines: Sequence[Mapping[str, Any]]) -> dict | None:
-    """None when no accepted line changes the purchase order."""
-    entries = [entry for line in lines if (entry := _entry(line))]
-    if not entries:
+def preview(po_number: str, messages: Sequence[Mapping[str, Any]],
+            lines: Sequence[Mapping[str, Any]]) -> dict | None:
+    """`lines` holds only the current answer for each line of the PO.
+
+    None when no accepted line changes the purchase order.
+    """
+    changed = [(line, entry) for line in lines if (entry := _entry(line))]
+    if not changed:
         return None
-    order = {"OrderNumber": message["po_number"]}
+    entries = sorted((entry for _, entry in changed), key=lambda e: int(e["LineNumber"]))
+    # The header of the newest message that changes something here.
+    used = {line["ack_message_id"] for line, _ in changed}
+    message = max((m for m in messages if m["id"] in used), key=lambda m: m["id"])
+    order = {"OrderNumber": po_number}
     if message["supplier_order_number"]:
         order["SupplierOrderNumber"] = message["supplier_order_number"]
     order["ChangeOrderDescription"] = message["header_reason"] or "Change to the Order"

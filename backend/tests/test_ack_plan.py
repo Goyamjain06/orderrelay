@@ -60,8 +60,12 @@ def test_changes(code, fields, expected):
 
 
 def test_price_change_wins_over_line_change():
-    result = one(ack("LINECHANGE", UnitPriceAmount="1"), ack("PRICECHANGE", UnitPriceAmount="2"))
-    assert values(result)[1] == Decimal("2.00")
+    """Documented under Line Changes: "the UnitPriceAmount with the linePriceChange
+    takes precedence and is mapped". The order in the message does not matter."""
+    line_change = ack("LINECHANGE", UnitPriceAmount="50100", OrderQuantity="90")
+    price_change = ack("PRICECHANGE", UnitPriceAmount="50200")
+    for acks in ((line_change, price_change), (price_change, line_change)):
+        assert values(one(*acks)) == (90, Decimal("50200.00"), date(2027, 2, 1))
 
 
 @pytest.mark.parametrize("code", sorted(LINE_CODES["reject"]))

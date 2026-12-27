@@ -20,7 +20,8 @@ def send(client, xml=SAMPLE_XML, message_id="ACK-1"):
 
 
 def latest(client):
-    return client.get(f"/purchase-orders/{PO}").json()["messages"][0]
+    po = client.get(f"/purchase-orders/{PO}").json()
+    return {**po, **po["messages"][0]}
 
 
 def test_one_po_with_mixed_results(client, po, activate_rule):

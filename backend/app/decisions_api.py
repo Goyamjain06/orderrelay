@@ -7,7 +7,9 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Connection, text
 
 from app.db import engine
+from app.newest_ack import REPLACED_BY, is_superseded, lock_po
 from app.schemas import INT8_MAX, Text, money_text
+from app.why import load_clauses, why
 
 router = APIRouter(tags=["decisions"])
 
@@ -16,7 +18,7 @@ DecisionId = Annotated[int, Path(ge=1, le=INT8_MAX)]
 Cursor = Annotated[int | None, Query(ge=1, le=INT8_MAX)]
 Outcome = Literal["auto_accept", "reject", "human_approval"]
 
-SELECT_DECISIONS = """
+SELECT_DECISIONS = f"""
     SELECT d.id AS decision_id, d.outcome, d.reason, d.decided_at,
            a.rule_id, a.rule_version, a.matched_rules, a.differences,
            rules.name AS rule_name,
@@ -25,7 +27,7 @@ SELECT_DECISIONS = """
            o.quantity AS o_quantity, o.unit_price AS o_unit_price,
            o.delivery_date AS o_delivery_date,
            h.action, h.reviewer, h.note, h.created_at AS reviewed_at,
-           l.acknowledgments, l.detail
+           l.acknowledgments, l.detail, {REPLACED_BY} AS replaced_by
     FROM decisions d
     JOIN audit_log a ON a.decision_id = d.id
     JOIN replies r ON r.id = d.reply_id
@@ -33,8 +35,9 @@ SELECT_DECISIONS = """
     LEFT JOIN rules ON rules.id = a.rule_id
     LEFT JOIN human_reviews h ON h.decision_id = d.id
     LEFT JOIN ack_lines l ON l.reply_id = r.id
+    LEFT JOIN ack_messages m ON m.id = l.ack_message_id
 """
-WAITING = "d.outcome = 'human_approval' AND h.id IS NULL"
+WAITING = f"d.outcome = 'human_approval' AND h.id IS NULL AND {REPLACED_BY} IS NULL"
 
 
 class Review(BaseModel):
@@ -68,7 +71,9 @@ def approval_queue(limit: Limit = 20, after: Cursor = None):
                  "ORDER BY d.id LIMIT :limit"),
             {"after": after or 0, "limit": limit},
         ).mappings().all()
-        return {"total": _count_waiting(conn), "decisions": [_show(r) for r in rows]}
+        clauses = load_clauses(conn, rows)
+        return {"total": _count_waiting(conn),
+                "decisions": [_show(row, clauses) for row in rows]}
 
 
 @router.get("/audit-log")
@@ -81,7 +86,8 @@ def audit_log(limit: Limit = 50, before: Cursor = None, outcome: Outcome | None 
                  "ORDER BY d.id DESC LIMIT :limit"),
             {"before": before or INT8_MAX, "outcome": outcome, "limit": limit},
         ).mappings().all()
-    return {"decisions": [_show(row) for row in rows]}
+        clauses = load_clauses(conn, rows)
+    return {"decisions": [_show(row, clauses) for row in rows]}
 
 
 @router.post("/decisions/{decision_id}/review", status_code=201)
@@ -96,6 +102,7 @@ def review_decision(decision_id: DecisionId, body: Review):
         if outcome != "human_approval":
             raise HTTPException(409, f"Decision {decision_id} is {outcome}: "
                                      "only human_approval can be reviewed")
+        _refuse_if_replaced(conn, decision_id)
         # The UNIQUE constraint decides, so two people clicking at once is safe.
         saved = conn.execute(
             text("""
@@ -116,6 +123,27 @@ def review_decision(decision_id: DecisionId, body: Review):
     return dict(saved)
 
 
+def _refuse_if_replaced(conn: Connection, decision_id: int) -> None:
+    ack = {"id": decision_id}
+    po_number = conn.execute(text("""
+        SELECT m.po_number FROM decisions d
+        JOIN ack_lines l ON l.reply_id = d.reply_id
+        JOIN ack_messages m ON m.id = l.ack_message_id WHERE d.id = :id
+    """), ack).scalar_one_or_none()
+    if po_number is None:
+        return  # a plain JSON reply
+    # Look only after getting the lock: a newer answer may be arriving now.
+    lock_po(conn, po_number)
+    newer = conn.execute(text(f"""
+        SELECT {REPLACED_BY} FROM decisions d
+        JOIN ack_lines l ON l.reply_id = d.reply_id
+        JOIN ack_messages m ON m.id = l.ack_message_id WHERE d.id = :id
+    """), ack).scalar_one()
+    if newer is not None:
+        raise HTTPException(409, "Superseded: the supplier sent a newer answer for "
+                                 f"this line ({newer})")
+
+
 def _counts(conn: Connection, sql: str) -> dict[str, int]:
     return {name: number for name, number in conn.execute(text(sql))}
 
@@ -123,11 +151,14 @@ def _counts(conn: Connection, sql: str) -> dict[str, int]:
 def _count_waiting(conn: Connection) -> int:
     return conn.execute(text(f"""
         SELECT count(*) FROM decisions d
-        LEFT JOIN human_reviews h ON h.decision_id = d.id WHERE {WAITING}
+        LEFT JOIN human_reviews h ON h.decision_id = d.id
+        LEFT JOIN ack_lines l ON l.reply_id = d.reply_id
+        LEFT JOIN ack_messages m ON m.id = l.ack_message_id
+        WHERE {WAITING}
     """)).scalar_one()
 
 
-def _show(row) -> dict[str, Any]:
+def _show(row, clauses) -> dict[str, Any]:
     fields = ("item", "quantity", "unit_price", "delivery_date")
     reply = {name: row[name] for name in fields}
     order = {name: row[f"o_{name}"] for name in fields} if row["order_found"] else None
@@ -141,7 +172,10 @@ def _show(row) -> dict[str, Any]:
         **{name: row[name] for name in (
             "decision_id", "message_id", "order_id", "outcome", "reason", "decided_at",
             "rule_id", "rule_version", "rule_name", "matched_rules", "differences",
-            "acknowledgments", "detail",
+            "acknowledgments", "detail", "replaced_by",
         )},
+        "superseded": is_superseded(row),
+        "why": why(row["outcome"], row["reason"], row["matched_rules"], clauses,
+                   row["detail"]),
         "order": order, "reply": reply, "review": review,
     }
