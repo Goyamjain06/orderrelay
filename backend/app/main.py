@@ -1,12 +1,32 @@
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path, Query, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.convert import ConversionFailed
 from app.db import engine
+from app.llm import LLMError, LLMTimeout
+from app.rules_api import router as rules_router
 from app.schemas import INT8_MAX, OrderIn, ReplyIn
 
 app = FastAPI(title="OrderRelay")
+app.include_router(rules_router)
+
+
+def _llm_problem(status: int, what: str):
+    def handler(_request, error):
+        return JSONResponse(
+            {"detail": f"{what} No rule was saved. ({error})"}, status_code=status
+        )
+    return handler
+
+
+app.add_exception_handler(LLMTimeout, _llm_problem(504, "The model took too long."))
+app.add_exception_handler(LLMError, _llm_problem(503, "The model is not available."))
+app.add_exception_handler(
+    ConversionFailed, _llm_problem(502, "The model gave an invalid rule twice.")
+)
 
 
 @app.get("/health")
