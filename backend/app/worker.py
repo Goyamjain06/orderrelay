@@ -111,7 +111,7 @@ def _decide_and_save(conn: Connection, reply) -> Decision:
         {"order_id": reply["order_id"]},
     ).mappings().first()
     differences = compare(order, reply) if order else None
-    decision = decide(differences)
+    decision = decide(differences, [])
 
     decision_id = conn.execute(
         text("""
