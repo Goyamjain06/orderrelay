@@ -47,6 +47,7 @@ export default function Operations({ overview }) {
                 <small>Stopped after 3 attempts</small>
               </div>
             </section>
+            {data.history > 0 && <p className="quiet">Not counted here: {number(data.history)} synthetic past replies, all handled. The dry run uses them.</p>}
             <Failed overview={overview} />
           </>
         );

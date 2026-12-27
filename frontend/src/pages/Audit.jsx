@@ -1,21 +1,34 @@
 import { Fragment, useState } from "react";
 import { useLoad } from "../api.js";
-import { OUTCOMES, messageName, orderName, time } from "../format.js";
+import { OUTCOMES, messageName, number, orderName, time } from "../format.js";
 import { Differences, Empty, Loaded, Result } from "../ui.jsx";
 
 const PAGE_SIZE = 25;
 
-export default function Audit() {
+export default function Audit({ overview }) {
   const [outcome, setOutcome] = useState("");
   const [before, setBefore] = useState(null);
   const [open, setOpen] = useState(null);
+  const [history, setHistory] = useState(false);
+  const synthetic = overview.data?.history ?? 0; // only the demo has it
   const query = new URLSearchParams({ limit: PAGE_SIZE });
   if (outcome) query.set("outcome", outcome);
+  if (history) query.set("history", true);
   if (before) query.set("before", before);
   const log = useLoad(`/audit-log?${query}`);
   const rows = log.data?.decisions ?? [];
   return (
     <>
+      <div className="row">
+      {synthetic > 0 && (
+        <label className="inline">
+          Replies
+          <select value={history ? "history" : ""} onChange={(e) => { setHistory(e.target.value !== ""); setBefore(null); }}>
+            <option value="">PO-7001</option>
+            <option value="history">Synthetic history ({number(synthetic)})</option>
+          </select>
+        </label>
+      )}
       <label className="inline">
         Show
         <select value={outcome} onChange={(e) => { setOutcome(e.target.value); setBefore(null); }}>
@@ -23,6 +36,7 @@ export default function Audit() {
           {Object.entries(OUTCOMES).map(([name, { label }]) => <option key={name} value={name}>{label}</option>)}
         </select>
       </label>
+      </div>
       <Loaded state={log} isEmpty={(d) => d.decisions.length === 0} empty={outcome ? "No decisions with this outcome." : <Empty title="No decisions yet">Every decision is kept here for good: the rule and version, the differences it saw, and any human review.</Empty>}>
         {() => (
           <div className="panel">
