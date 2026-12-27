@@ -6,12 +6,14 @@ from sqlalchemy import text
 
 from app.convert import ConversionFailed
 from app.db import engine
+from app.decisions_api import router as decisions_router
 from app.llm import LLMError, LLMTimeout
 from app.rules_api import router as rules_router
 from app.schemas import INT8_MAX, OrderIn, ReplyIn
 
 app = FastAPI(title="OrderRelay")
 app.include_router(rules_router)
+app.include_router(decisions_router)
 
 
 def _llm_problem(status: int, what: str):
