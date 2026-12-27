@@ -207,7 +207,7 @@ function Effect({ summary }) {
 }
 
 function Activate({ rule, reload, done }) {
-  const [name, setName] = useName();
+  const [name, setName] = useName("Demo manager");
   const { busy, error, run } = useAction();
   const path = `/rules/${rule.rule_id}/versions/${rule.version}`;
   const activate = () => run(async () => {
@@ -289,7 +289,7 @@ function Audit({ po, latest, reload }) {
 }
 
 function Review({ decision, onDone }) {
-  const [name, setName] = useName();
+  const [name, setName] = useName("Demo manager");
   const { busy, error, run } = useAction();
   const review = (action) => run(async () => {
     try {

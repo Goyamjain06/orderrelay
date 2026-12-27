@@ -134,8 +134,8 @@ export function useAction() {
 }
 
 /** The typed name is remembered in this browser. There is no login. */
-export function useName() {
-  const [name, setName] = useState(() => localStorage.getItem("name") ?? "");
+export function useName(initial = "") {
+  const [name, setName] = useState(() => localStorage.getItem("name") || initial);
   const save = (value) => {
     localStorage.setItem("name", value);
     setName(value);
