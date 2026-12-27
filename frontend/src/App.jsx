@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLoad } from "./api.js";
 import { number } from "./format.js";
+import Audit from "./pages/Audit.jsx";
+import Failed from "./pages/Failed.jsx";
 import Overview from "./pages/Overview.jsx";
 import Queue from "./pages/Queue.jsx";
 import Rules from "./pages/Rules.jsx";
@@ -9,6 +11,8 @@ const PAGES = {
   overview: ["Overview", Overview],
   queue: ["Approval queue", Queue],
   rules: ["Rules", Rules],
+  failed: ["Failed", Failed],
+  audit: ["Audit log", Audit],
 };
 const currentPage = () => {
   const name = window.location.hash.slice(1);
