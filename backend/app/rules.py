@@ -8,7 +8,8 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
-    BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, model_validator,
+    BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, WithJsonSchema,
+    model_validator,
 )
 
 INT4_MAX = 2_147_483_647
@@ -24,9 +25,14 @@ def _decimal_text(value: Any) -> Any:
     return Decimal(value)
 
 
-Percent = Annotated[Decimal, BeforeValidator(_decimal_text), Field(max_digits=20)]
+# What the LLM is shown: a string, so it never produces a float.
+_AS_TEXT = WithJsonSchema({"type": "string", "pattern": r"^[0-9]+(\.[0-9]+)?$"})
+Percent = Annotated[
+    Decimal, BeforeValidator(_decimal_text), Field(max_digits=20), _AS_TEXT
+]
 Money = Annotated[
-    Decimal, BeforeValidator(_decimal_text), Field(max_digits=14, decimal_places=2)
+    Decimal, BeforeValidator(_decimal_text), Field(max_digits=14, decimal_places=2),
+    _AS_TEXT,
 ]
 
 
