@@ -1,0 +1,31 @@
+{
+  "command": "python3 benchmarks/run.py speed",
+  "finished_at": "2026-12-27T08:57:43+00:00",
+  "machine": {
+    "cpu": "Apple M4",
+    "ram_gb": 16,
+    "os": "macOS-15.5-arm64-arm-64bit-Mach-O",
+    "power": "Now drawing from 'Battery Power'",
+    "docker": "29.6.1, 10 CPUs, 8321515520 bytes of memory",
+    "commit": "91c426a",
+    "uncommitted_changes": false
+  },
+  "resent": 10000,
+  "answers": {
+    "duplicate": 10000
+  },
+  "resend_seconds": 10.368,
+  "before": {
+    "replies": 10200,
+    "decisions": 10200,
+    "audit_log": 10200
+  },
+  "after": {
+    "replies": 10200,
+    "decisions": 10200,
+    "audit_log": 10200
+  },
+  "extra_replies": 0,
+  "extra_decisions": 0,
+  "pending_after": 0
+}

@@ -1,0 +1,132 @@
+{
+  "command": "python3 benchmarks/run.py speed",
+  "finished_at": "2026-12-27T08:57:27+00:00",
+  "machine": {
+    "cpu": "Apple M4",
+    "ram_gb": 16,
+    "os": "macOS-15.5-arm64-arm-64bit-Mach-O",
+    "power": "Now drawing from 'Battery Power'",
+    "docker": "29.6.1, 10 CPUs, 8321515520 bytes of memory",
+    "commit": "91c426a",
+    "uncommitted_changes": false
+  },
+  "replies": 10000,
+  "summary": {
+    "receive_median_seconds": 9.085,
+    "receive_median_per_second": 1101,
+    "process_median_seconds_1_workers": 11.378,
+    "process_median_per_second_1_workers": 879,
+    "process_median_seconds_2_workers": 6.433,
+    "process_median_per_second_2_workers": 1554
+  },
+  "runs": [
+    {
+      "repeat": 1,
+      "workers": 1,
+      "receive_seconds": 9.064,
+      "receive_latency_ms": {
+        "p50": 17.3,
+        "p95": 28.6,
+        "p99": 32.8
+      },
+      "receive_failed_requests": 0,
+      "process_seconds": 11.55,
+      "outcomes": {
+        "human_approval": 5252,
+        "reject": 606,
+        "auto_accept": 4142
+      },
+      "ollama_models_unloaded_before": []
+    },
+    {
+      "repeat": 1,
+      "workers": 2,
+      "receive_seconds": 9.294,
+      "receive_latency_ms": {
+        "p50": 17.7,
+        "p95": 29.0,
+        "p99": 33.5
+      },
+      "receive_failed_requests": 0,
+      "process_seconds": 6.433,
+      "outcomes": {
+        "auto_accept": 4142,
+        "human_approval": 5252,
+        "reject": 606
+      },
+      "ollama_models_unloaded_before": []
+    },
+    {
+      "repeat": 2,
+      "workers": 1,
+      "receive_seconds": 8.868,
+      "receive_latency_ms": {
+        "p50": 16.9,
+        "p95": 28.1,
+        "p99": 32.6
+      },
+      "receive_failed_requests": 0,
+      "process_seconds": 11.279,
+      "outcomes": {
+        "human_approval": 5252,
+        "reject": 606,
+        "auto_accept": 4142
+      },
+      "ollama_models_unloaded_before": []
+    },
+    {
+      "repeat": 2,
+      "workers": 2,
+      "receive_seconds": 9.115,
+      "receive_latency_ms": {
+        "p50": 17.2,
+        "p95": 28.8,
+        "p99": 34.7
+      },
+      "receive_failed_requests": 0,
+      "process_seconds": 6.358,
+      "outcomes": {
+        "auto_accept": 4142,
+        "human_approval": 5252,
+        "reject": 606
+      },
+      "ollama_models_unloaded_before": []
+    },
+    {
+      "repeat": 3,
+      "workers": 1,
+      "receive_seconds": 9.093,
+      "receive_latency_ms": {
+        "p50": 17.2,
+        "p95": 29.2,
+        "p99": 36.4
+      },
+      "receive_failed_requests": 0,
+      "process_seconds": 11.378,
+      "outcomes": {
+        "human_approval": 5252,
+        "reject": 606,
+        "auto_accept": 4142
+      },
+      "ollama_models_unloaded_before": []
+    },
+    {
+      "repeat": 3,
+      "workers": 2,
+      "receive_seconds": 9.077,
+      "receive_latency_ms": {
+        "p50": 17.4,
+        "p95": 28.9,
+        "p99": 34.2
+      },
+      "receive_failed_requests": 0,
+      "process_seconds": 6.713,
+      "outcomes": {
+        "auto_accept": 4142,
+        "human_approval": 5252,
+        "reject": 606
+      },
+      "ollama_models_unloaded_before": []
+    }
+  ]
+}
