@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useLoad } from "../api.js";
-import { OUTCOMES, time } from "../format.js";
+import { OUTCOMES, messageName, orderName, time } from "../format.js";
 import { Differences, Empty, Loaded, Result } from "../ui.jsx";
 
 const PAGE_SIZE = 25;
@@ -8,6 +8,7 @@ const PAGE_SIZE = 25;
 export default function Audit() {
   const [outcome, setOutcome] = useState("");
   const [before, setBefore] = useState(null);
+  const [open, setOpen] = useState(null);
   const query = new URLSearchParams({ limit: PAGE_SIZE });
   if (outcome) query.set("outcome", outcome);
   if (before) query.set("before", before);
@@ -31,11 +32,18 @@ export default function Audit() {
               </thead>
               <tbody>
                 {rows.map((d) => (
-                  <tr key={d.decision_id}>
+                  <Fragment key={d.decision_id}>
+                  <tr className={open === d.decision_id ? "opened" : undefined}>
                     <td data-label="Time">{time(d.decided_at)}</td>
-                    <td className="nowrap" data-label="Reply">{d.message_id}<br /><small>{d.order_id}</small></td>
+                    <td className="nowrap" data-label="Reply">{orderName(d.order_id)}<small className="block">{messageName(d)}</small></td>
                     <td data-label="Result"><Result line={d} history /></td>
-                    <td data-label="Decided by"><DecidedBy decision={d} /></td>
+                    <td data-label="Decided by">
+                      <DecidedBy decision={d} />
+                      <button className="link" aria-expanded={open === d.decision_id}
+                        onClick={() => setOpen(open === d.decision_id ? null : d.decision_id)}>
+                        {open === d.decision_id ? "Hide details" : "Details"}
+                      </button>
+                    </td>
                     <td data-label="Differences"><Differences value={d.differences} /></td>
                     <td data-label="Human review">
                       {d.review ? (
@@ -46,6 +54,8 @@ export default function Audit() {
                       ) : d.superseded ? <>Superseded by {d.replaced_by}</> : d.outcome === "human_approval" ? <span className="quiet">Waiting</span> : "–"}
                     </td>
                   </tr>
+                  {open === d.decision_id && <tr className="detail"><td colSpan={6}><Details decision={d} /></td></tr>}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -62,19 +72,33 @@ export default function Audit() {
 
 function DecidedBy({ decision }) {
   if (decision.rule_id) {
-    const clause = decision.matched_rules.find(
-      (m) => m.rule_id === decision.rule_id && !m.uncovered_fields?.length);
-    return <span>{decision.rule_name} <b>v{decision.rule_version}</b><small className="block">{clause?.clause_id}</small></span>;
+    return <span className="block">{decision.rule_name} <b>v{decision.rule_version}</b></span>;
   }
-  if (decision.matched_rules.length === 0) return <span className="quiet">No rule</span>;
+  return <span className="block quiet">{decision.matched_rules.length ? "No rule alone" : "No rule"}</span>;
+}
+
+/** The stored audit row itself, for someone who has to check it. */
+function Details({ decision }) {
+  const { matched_rules: matched, differences } = decision;
   return (
-    <>
-      <span className="quiet">No rule alone. Matched:</span>
-      {decision.matched_rules.map((m) => (
-        <small key={`${m.rule_id}-${m.clause_id}`} className="block">
-          rule {m.rule_id} v{m.rule_version}, {m.clause_id}
-        </small>
-      ))}
-    </>
+    <div className="columns">
+      <div>
+        <h3>Clauses that matched</h3>
+        {matched.length === 0 && <p className="quiet">None</p>}
+        {matched.map((m) => (
+          <p key={`${m.rule_id}-${m.clause_id}`}>
+            <code>{m.clause_id}</code>
+            <small className="block">
+              rule ID {m.rule_id}, version {m.rule_version}: {OUTCOMES[m.outcome].label}
+              {m.uncovered_fields?.length > 0 && `, but says nothing about ${m.uncovered_fields.join(", ")}`}
+            </small>
+          </p>
+        ))}
+      </div>
+      <div>
+        <h3>Differences as stored</h3>
+        <pre>{JSON.stringify(differences, null, 2)}</pre>
+      </div>
+    </div>
   );
 }
