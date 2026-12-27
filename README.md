@@ -14,7 +14,7 @@ A language model converts it to JSON **one time**. The manager checks it, tests 
 
 It reads simple JSON replies, and purchase order acknowledgments in XML where every line gets its own decision.
 
-![One purchase order with an accepted, a waiting and a rejected line](docs/screenshots/purchase-order.png)
+![The home page: a question, the changed purchase order and the guided demo](docs/screenshots/home.png)
 
 ## Where this fits
 
@@ -122,16 +122,32 @@ All data shown is fake.
 
 ![Audit log](docs/screenshots/audit.png)
 
-More: [overview](docs/screenshots/overview.png), [failed replies](docs/screenshots/failed.png).
+**Purchase order:** the newest answer for each line, the change order preview, and the raw XML next to what was read from it.
 
-## Quick start
+![Purchase order page](docs/screenshots/purchase-order.png)
 
-You need Docker. To write new rules in English you also need [Ollama](https://ollama.com).
+More: [every demo step and page, desktop](docs/screenshots/desktop) and [phone](docs/screenshots/mobile).
+
+## Try the demo
+
+You need Docker, and [Ollama](https://ollama.com) with the model (`ollama pull qwen3:8b`).
 
 ```bash
 git clone https://github.com/Goyamjain06/orderrelay.git
 cd orderrelay
 cp .env.example .env      # then change the password
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build --wait db api worker web
+```
+
+Open **http://localhost:3001** and click **Run the demo**. Six steps on one page lead from the supplier's XML to the change order preview.
+
+The demo has its own database. **Reset demo** brings the sample data back. It exists only in demo mode, and demo mode refuses to start on a database whose name does not end in `_demo`.
+
+## Run the real app
+
+From the same folder:
+
+```bash
 docker compose up -d --build --wait db api worker web
 docker compose run --rm api python -m app.fake_data --count 1000 --seed 42
 ```
@@ -147,14 +163,14 @@ No rule is active at first, so all 1,000 replies wait for a person. To see autom
 docker compose run --rm api python -m app.fake_data --count 1000 --seed 7
 ```
 
-To try the XML purchase order:
+To send the sample purchase order and the supplier's answer, with dates relative to today:
 
 ```bash
-curl -H "Content-Type: application/json" --data-binary @samples/purchase-order.json http://localhost:8000/purchase-orders
-curl -H "X-Message-ID: ACK-1" -H "Content-Type: application/xml" --data-binary @samples/acknowledgment.xml http://localhost:8000/acknowledgments
+docker compose run --rm -T api python -m app.sample order | curl -H "Content-Type: application/json" --data-binary @- http://localhost:8000/purchase-orders
+docker compose run --rm -T api python -m app.sample xml | curl -H "X-Message-ID: ACK-1" -H "Content-Type: application/xml" --data-binary @- http://localhost:8000/acknowledgments
 ```
 
-Then open **Purchase orders**. The [demo script](docs/demo-script.md) shows the full path from this message to the audit log.
+Then open **Purchase orders**.
 
 To write your own rules, get the model first:
 
@@ -175,7 +191,7 @@ Settings are explained in [.env.example](.env.example).
 
 ## Measured results
 
-Every number here comes from the raw files in [benchmarks/results](benchmarks/results). The speed, duplicate and crash tests were run again after XML acknowledgments were added. They send JSON replies; the XML endpoint itself has not been benchmarked.
+Every number here comes from the raw files in [benchmarks/results](benchmarks/results). The speed, duplicate and crash tests were run again after XML acknowledgments were added. They were not repeated after newer answers began to replace older ones, because the JSON receive and worker code did not change. They send JSON replies; the XML endpoint itself has not been benchmarked.
 
 **Machine:** Apple M4 with 16 GB of memory, macOS 15.5, Docker 29.6.1 with 10 CPUs and 7.75 GiB of memory. **All benchmarks ran on battery power.** The client, API, workers and Postgres shared this one laptop.
 
@@ -300,5 +316,7 @@ Some mistakes are easy to miss, such as "more than" becoming "at least". That is
 | `backend/app/rules_api.py`, `dry_run.py` | draft, dry run, approve, activate, deactivate |
 | `frontend/` | the React dashboard |
 | `benchmarks/` | benchmark scripts, the 30 rules and raw results |
-| `samples/` | a sample purchase order and acknowledgment |
+| `backend/app/demo.py`, `sample.py` | demo mode and its sample data |
+| `backend/app/newest_ack.py`, `why.py` | which answer is current, and the plain reason for each result |
+| `samples/` | the sample purchase order and acknowledgment, to read |
 | `docs/demo-script.md` | a 2-minute demo script |
