@@ -141,7 +141,9 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build --
 
 Open **http://localhost:3001** and click **Run the demo**. Six steps on one page lead from the supplier's XML to the change order preview.
 
-The demo has its own database. **Reset demo** brings the sample data back. It exists only in demo mode, and demo mode refuses to start on a database whose name does not end in `_demo`.
+The demo has its own database. **Reset demo** brings the sample data back. It exists only in demo mode, and demo mode refuses to start on a database whose name does not end in `_demo` (a host may add four characters, such as `_demo_x7k2`). The demo also resets whenever it starts. If someone else used it in the last 5 minutes, it warns before resetting.
+
+A [free hosted version](docs/deploy-render.md) is prepared but not deployed. It has no language model: it replays real `qwen3:8b` answers for five example rules, labelled as recorded, and says so for any other text.
 
 ## Run the real app
 
@@ -251,6 +253,10 @@ Each model converted each rule once, at temperature 0.
 
 </details>
 
+**Would these 5 mistakes accept something they should not?** On the benchmark's own test replies, **none of them auto-accepts a changed reply that it should not**. Rule 11 does wrongly accept one reply, an unchanged one: it matches the order exactly, but the rule only asked for price drops. Rule 9 made no rule at all. This covers these 5 rules, not every rule someone could write. For `qwen3:4b` the claim is false: rule 4 accepts a price increase of exactly 2%, and rule 29 accepts late replies without checking the order total.
+
+`docker compose run --rm -T --no-deps -v ./benchmarks:/benchmarks:ro -e PYTHONPATH=/srv api python /benchmarks/wrong_accepts.py`
+
 <details>
 <summary><b>All 13 failures of qwen3:4b</b></summary>
 
@@ -296,7 +302,7 @@ Some mistakes are easy to miss, such as "more than" becoming "at least". That is
 ## Limitations
 
 - **All data is synthetic.** It has not been tested with real orders or suppliers.
-- **There is no login.** Approver and reviewer names are just typed. Do not put this on the internet.
+- **There is no login.** Approver and reviewer names are just typed. Do not put the real app on the internet. The hosted demo is different: made-up data, limits, and a reset at every start.
 - **AWS Bedrock is not tested on real AWS**, only with a mocked client. Ollama is the tested provider.
 - **The model makes mistakes**, as shown above.
 - **A hard crash does not count as an attempt.** A message that always crashes the worker would be retried for ever.
@@ -312,11 +318,12 @@ Some mistakes are easy to miss, such as "more than" becoming "at least". That is
 | `backend/app/ack_xml.py`, `ack_plan.py` | reads an XML acknowledgment and plans each line |
 | `backend/app/ack_api.py`, `change_order.py` | purchase order endpoints and the change order preview |
 | `backend/app/rules.py` | the strict rule format |
-| `backend/app/convert.py`, `llm.py` | English to JSON, and the two model providers |
+| `backend/app/convert.py`, `llm.py` | English to JSON, the model providers and the recorded answers |
 | `backend/app/rules_api.py`, `dry_run.py` | draft, dry run, approve, activate, deactivate |
 | `frontend/` | the React dashboard |
 | `benchmarks/` | benchmark scripts, the 30 rules and raw results |
-| `backend/app/demo.py`, `sample.py` | demo mode and its sample data |
+| `backend/app/demo.py`, `demo_guard.py`, `sample.py` | demo mode, its limits and its sample data |
+| `Dockerfile`, `deploy/`, `render.yaml` | the hosted demo in one container |
 | `backend/app/newest_ack.py`, `why.py` | which answer is current, and the plain reason for each result |
 | `samples/` | the sample purchase order and acknowledgment, to read |
 | `docs/demo-script.md` | a 2-minute demo script |
