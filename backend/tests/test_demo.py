@@ -34,15 +34,15 @@ def test_reset_does_not_exist_outside_demo_mode(client):
 
 
 def test_demo_mode_refuses_a_real_database():
-    result = start(DEMO_MODE="true")  # orderrelay_test, not ..._demo
-    assert result.returncode != 0
-    assert "must end in _demo" in result.stderr
+    for name in (engine.url.database, "orderrelay_demo_x7k2"):
+        url = engine.url.set(database=name).render_as_string(hide_password=False)
+        result = start(DEMO_MODE="true", DATABASE_URL=url)
+        assert result.returncode != 0
+        assert "must end in _demo" in result.stderr
 
 
-@pytest.mark.parametrize("ending", ["_demo", "_demo_x7k2"])  # Render may add its own
-def test_demo_starts_clean_every_time(ending):
-    url = engine.url.set(database=f"{engine.url.database}{ending}",
-                         drivername="postgresql")  # as hosts write it
+def test_demo_starts_clean_every_time():
+    url = engine.url.set(database=f"{engine.url.database}_demo")
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}"'))
         conn.execute(text(f'CREATE DATABASE "{url.database}" TEMPLATE template0'))
@@ -50,7 +50,7 @@ def test_demo_starts_clean_every_time(ending):
         try:
             subprocess.run(["alembic", "upgrade", "head"], check=True,
                            capture_output=True, env={**os.environ, **env})
-            demo = create_engine(url.set(drivername="postgresql+psycopg"))
+            demo = create_engine(url)
             for _ in range(2):
                 result = start(DEMO_MODE="true", **env)
                 assert "/demo/reset" in result.stdout, result.stderr

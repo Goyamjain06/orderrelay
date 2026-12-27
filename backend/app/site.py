@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from app.db import engine
 from app.main import app
@@ -22,12 +23,15 @@ site.add_middleware(GZipMiddleware, minimum_size=1000)
 @site.get("/healthz")
 def healthz():
     """Fails if Postgres is away, or if replies wait because no worker runs."""
-    with engine.connect() as conn:
-        stuck = conn.execute(
-            text("SELECT count(*) FROM replies WHERE status = 'pending' "
-                 "AND next_attempt_at < now() - make_interval(secs => :s)"),
-            {"s": STUCK_SECONDS},
-        ).scalar_one()
+    try:
+        with engine.connect() as conn:
+            stuck = conn.execute(
+                text("SELECT count(*) FROM replies WHERE status = 'pending' "
+                     "AND next_attempt_at < now() - make_interval(secs => :s)"),
+                {"s": STUCK_SECONDS},
+            ).scalar_one()
+    except OperationalError:
+        raise HTTPException(503, "Postgres does not answer") from None
     if stuck:
         raise HTTPException(503, "The worker is not deciding replies")
     return {"status": "ok"}

@@ -1,12 +1,10 @@
 """The home page example, and "Reset demo", which exists only in demo mode.
 
 Demo mode wipes and refills its database, so it refuses to start on any
-database whose name does not end in "_demo". A host may add its own ending
-to the name, such as "_demo_x7k2".
+database whose name does not end in "_demo".
 """
 
 import os
-import re
 import threading
 from datetime import date, timedelta
 
@@ -34,7 +32,7 @@ TABLES = ("human_reviews", "audit_log", "decisions", "ack_lines", "ack_messages"
 def demo_mode() -> bool:
     if os.environ.get("DEMO_MODE", "").lower() != "true":
         return False
-    if not re.search(r"_demo(_[a-z0-9]{4})?$", engine.url.database or ""):
+    if not (engine.url.database or "").endswith("_demo"):
         raise RuntimeError(
             f"DEMO_MODE deletes data, so it refuses to use {engine.url.database!r}: "
             "the database name must end in _demo")
