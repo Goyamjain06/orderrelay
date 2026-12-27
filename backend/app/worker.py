@@ -17,34 +17,92 @@ from app.db import engine
 from app.decide import Decision, decide
 
 IDLE_SECONDS = 0.5  # wait this long when there is nothing to do
+MAX_ATTEMPTS = 3
+RETRY_DELAYS = [5, 30]  # seconds before the 2nd and the 3rd attempt
 
 log = logging.getLogger("worker")
 
 
 def process_next() -> bool:
-    """Decide one reply. Returns False when none is waiting.
+    """Try one reply. Returns False when none is waiting.
 
-    Everything happens in one transaction. If the process dies anywhere in
-    here, Postgres undoes it all and the reply is simply pending again.
+    The decision, audit row and status are saved in one transaction. If the
+    process dies in here, Postgres undoes it all and the reply is pending again.
     """
-    with engine.begin() as conn:
-        reply = _claim(conn)
-        if reply is None:
-            return False
-        decision = _decide_and_save(conn, reply)
-    log.info("decided %s: %s", reply["message_id"], decision.outcome)
-    return True
+    with engine.connect() as conn:
+        reply = None
+        try:
+            with conn.begin():
+                reply = _claim(conn)
+                if reply is None:
+                    return False
+                decision = _decide_and_save(conn, reply)
+            log.info("decided %s: %s", reply["message_id"], decision.outcome)
+        except Exception as error:
+            if reply is None:
+                raise  # the claim itself failed, so there is no reply to blame
+            _save_failure(conn, reply, error)
+        finally:
+            if reply is not None:
+                conn.execute(
+                    text("SELECT pg_advisory_unlock(:id)"), {"id": reply["id"]}
+                )
+        return True
 
 
 def _claim(conn: Connection):
-    """Lock the next waiting reply, skipping any that another worker holds."""
-    return conn.execute(text("""
-        SELECT * FROM replies
-        WHERE status = 'pending' AND next_attempt_at <= now()
-        ORDER BY next_attempt_at, id
-        LIMIT 1
-        FOR UPDATE SKIP LOCKED
-    """)).mappings().first()
+    """Lock the next waiting reply, skipping any that another worker holds.
+
+    The row lock ends with this transaction. A failure is saved in a second
+    transaction, so the advisory lock covers the gap between the two: without
+    it, another worker could slip in and give the reply a 4th attempt.
+    Postgres drops both locks by itself if this process dies.
+    """
+    busy: list[int] = []
+    while True:
+        reply = conn.execute(
+            text("""
+                SELECT next.*, pg_try_advisory_lock(next.id) AS owned
+                FROM (
+                    SELECT * FROM replies
+                    WHERE status = 'pending' AND next_attempt_at <= now()
+                      AND id <> ALL(:busy)
+                    ORDER BY next_attempt_at, id
+                    LIMIT 1
+                    FOR UPDATE SKIP LOCKED
+                ) AS next
+            """),
+            {"busy": busy},
+        ).mappings().first()
+        if reply is None or reply["owned"]:
+            return reply
+        # Its failure is still being saved elsewhere. Step past it, so that one
+        # stuck reply can never hold up the rest of the queue.
+        busy.append(reply["id"])
+
+
+def _save_failure(conn: Connection, reply, error: Exception) -> None:
+    """Count the attempt in its own transaction, after the work rolled back."""
+    attempts = reply["attempts"] + 1
+    failed = attempts >= MAX_ATTEMPTS
+    # Postgres text cannot hold NUL characters.
+    message = f"{type(error).__name__}: {error}".replace("\x00", "")[:500]
+    # Only a pending reply may change: if the connection broke just after the
+    # commit succeeded, the reply is already done and must stay done.
+    with conn.begin():
+        conn.execute(
+            text("""
+                UPDATE replies
+                SET attempts = :attempts, status = :status, last_error = :message,
+                    next_attempt_at = now() + make_interval(secs => :delay)
+                WHERE id = :id AND status = 'pending'
+            """),
+            {"id": reply["id"], "attempts": attempts, "message": message,
+             "status": "failed" if failed else "pending",
+             "delay": 0 if failed else RETRY_DELAYS[attempts - 1]},
+        )
+    log.warning("attempt %s of %s failed for %s: %s",
+                attempts, MAX_ATTEMPTS, reply["message_id"], message)
 
 
 def _decide_and_save(conn: Connection, reply) -> Decision:

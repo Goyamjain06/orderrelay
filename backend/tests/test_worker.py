@@ -1,6 +1,8 @@
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import text
+
 from app.db import engine
 from app.fake_data import generate, load
 from app.worker import _claim, process_next
@@ -60,6 +62,9 @@ def test_a_reply_claimed_by_one_worker_is_skipped_by_another():
         assert _claim(first)["message_id"] == "MSG-1"
         assert _claim(second)["message_id"] == "MSG-2"  # skipped, did not wait
         assert _claim(third) is None
+        # These locks outlive the transaction, so give them back to the pool clean.
+        for conn in (first, second):
+            conn.execute(text("SELECT pg_advisory_unlock_all()"))
 
 
 def test_two_workers_never_decide_the_same_reply(start_worker):
