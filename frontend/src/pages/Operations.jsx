@@ -1,5 +1,6 @@
 import { OUTCOMES, number } from "../format.js";
 import { Empty, Loaded, Outcome } from "../ui.jsx";
+import Failed from "./Failed.jsx";
 
 export default function Operations({ overview }) {
   return (
@@ -41,11 +42,12 @@ export default function Operations({ overview }) {
                 Waiting for the worker<b>{number(data.pending)}</b>
                 <small>Received, not decided yet</small>
               </div>
-              <a className="tile panel" href="#failed">
+              <div className="tile panel">
                 Failed<b>{number(data.failed)}</b>
                 <small>Stopped after 3 attempts</small>
-              </a>
+              </div>
             </section>
+            <Failed overview={overview} />
           </>
         );
       }}

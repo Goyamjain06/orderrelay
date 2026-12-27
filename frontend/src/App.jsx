@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useLoad } from "./api.js";
 import { number } from "./format.js";
 import Audit from "./pages/Audit.jsx";
-import Failed from "./pages/Failed.jsx";
 import Home from "./pages/Home.jsx";
 import Operations from "./pages/Operations.jsx";
 import PurchaseOrders from "./pages/PurchaseOrders.jsx";
@@ -15,11 +14,11 @@ const PAGES = {
   rules: ["Rules", Rules],
   queue: ["Approval queue", Queue],
   audit: ["Audit log", Audit],
-  failed: ["Failed", Failed],
   operations: ["Operations", Operations],
 };
 const currentPage = () => {
   const name = window.location.hash.slice(1);
+  if (name === "failed") return "operations"; // its old address
   return name in PAGES ? name : "home";
 };
 
@@ -44,7 +43,7 @@ export default function App() {
   const [title, Page] = PAGES[page];
   const badges = {
     queue: overview.data?.waiting_for_review,
-    failed: overview.data?.failed,
+    operations: overview.data?.failed,
   };
   return (
     <>
