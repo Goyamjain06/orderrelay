@@ -39,6 +39,7 @@ def test_reply_gets_a_decision_and_an_audit_row():
         "order_found": True,
         "item_matches": True,
         "quantity_change": -20,
+        "quantity_change_percent": "-20",
         "unit_price_change": "500.00",
         "price_change_percent": "1",
         "delay_days": 3,

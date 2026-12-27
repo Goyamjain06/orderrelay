@@ -79,6 +79,18 @@ def test_one_paisa_around_five_percent_is_not_rounded_away(
     assert (change > 5) is above
 
 
+@pytest.mark.parametrize("quantity, expected", [(90, -10), (89, -11), (120, 20)])
+def test_quantity_percent_of_the_order(quantity, expected):
+    diff = compare(ORDER, {**ORDER, "quantity": quantity})
+    assert diff.quantity_change_percent == expected
+
+
+def test_quantity_percent_is_not_rounded():
+    order = {**ORDER, "quantity": 1_000_000_000}
+    diff = compare(order, {**ORDER, "quantity": 899_999_999})
+    assert diff.quantity_change_percent == Decimal("-10.0000001")
+
+
 def test_delay_crosses_a_leap_day():
     order = {**ORDER, "delivery_date": date(2028, 2, 28)}
     reply = {**ORDER, "delivery_date": date(2028, 3, 1)}

@@ -12,6 +12,7 @@ class Differences:
 
     item_matches: bool
     quantity_change: int  # negative: fewer units than ordered
+    quantity_change_percent: Decimal  # of the ordered quantity
     unit_price_change: Decimal  # positive: more expensive
     price_change_percent: Decimal
     delay_days: int  # positive: late, negative: early
@@ -21,6 +22,7 @@ class Differences:
         return {
             "item_matches": self.item_matches,
             "quantity_change": self.quantity_change,
+            "quantity_change_percent": format(self.quantity_change_percent, "f"),
             "unit_price_change": format(self.unit_price_change, "f"),
             "price_change_percent": format(self.price_change_percent, "f"),
             "delay_days": self.delay_days,
@@ -29,9 +31,12 @@ class Differences:
 
 def compare(order: Mapping[str, Any], reply: Mapping[str, Any]) -> Differences:
     price_change = reply["unit_price"] - order["unit_price"]
+    quantity_change = reply["quantity"] - order["quantity"]
     return Differences(
         item_matches=reply["item"] == order["item"],
-        quantity_change=reply["quantity"] - order["quantity"],
+        quantity_change=quantity_change,
+        # Not rounded either, for the same reason as the price below.
+        quantity_change_percent=Decimal(quantity_change * 100) / order["quantity"],
         unit_price_change=price_change,
         # Multiply before dividing and never round to 2 decimals: 5.0001% must
         # stay above 5%. Decimal keeps 28 digits, far finer than the smallest
