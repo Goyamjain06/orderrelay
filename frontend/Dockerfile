@@ -1,10 +1,13 @@
+# Built from the repository root, because the home page shows numbers from
+# benchmarks/results.
 FROM node:lts-alpine AS build
-WORKDIR /app
-COPY package.json package-lock.json ./
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY . .
+COPY benchmarks/results /src/benchmarks/results
+COPY frontend .
 RUN npm run build
 
 FROM nginx:stable-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /src/frontend/dist /usr/share/nginx/html

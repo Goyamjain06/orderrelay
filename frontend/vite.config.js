@@ -4,6 +4,8 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react()],
   server: {
+    // The home page shows numbers from ../benchmarks/results.
+    fs: { allow: [".."] },
     // `npm run dev` uses the API from Docker Compose, like nginx does.
     proxy: {
       "/api": {

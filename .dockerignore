@@ -1,2 +1,10 @@
-node_modules
-dist
+# Only what the images need. .env and the git history never enter a build.
+*
+!backend
+!frontend
+!benchmarks/results
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.env*

@@ -1,25 +1,26 @@
 import { useEffect, useState } from "react";
 import { request, sendXml, useAction, useLoad, useName } from "../api.js";
-import { time } from "../format.js";
-import { ChangeOrder, Differences, ErrorNote, LineTable, Loaded, Result } from "../ui.jsx";
+import { orderName, time } from "../format.js";
+import { ChangeOrder, Cost, Differences, ErrorNote, LineTable, Loaded, Result } from "../ui.jsx";
+import { Xml } from "../xml.jsx";
 import { DryRun } from "./Rules.jsx";
 
-const STEPS = ["Message", "English rule", "Dry run", "Activate", "Results", "Audit and change order"];
+export const STEPS = ["Message", "English rule", "Dry run", "Activate", "Results", "Audit and change order"];
 
 /** Every step uses the same API as the real app. Progress is read from the
     server, so reloading the page continues where you were. */
-export default function Demo({ sample, overview, onReset }) {
+export default function Demo({ sample, overview, onReset, onLeave }) {
   const po = useLoad(`/purchase-orders/${sample.po_number}`, 2);
   const rules = useLoad("/rules");
   const reload = () => Promise.all([po.reload(), rules.reload(), overview.reload()]);
   if (!po.data || !rules.data) {
     return <Loaded state={po.data ? rules : po}>{() => null}</Loaded>;
   }
-  return <Steps sample={sample} po={po.data} rules={rules.data} reload={reload} onReset={onReset}
+  return <Steps sample={sample} po={po.data} rules={rules.data} reload={reload} onReset={onReset} onLeave={onLeave}
     problem={po.error ?? rules.error} />;
 }
 
-function Steps({ sample, po, rules, reload, onReset, problem }) {
+function Steps({ sample, po, rules, reload, onReset, onLeave, problem }) {
   const versions = rules.filter((r) => r.name === sample.rule.name);
   const newest = versions.at(-1);
   const rule = ["draft", "approved", "active"].includes(newest?.status) ? newest : null;
@@ -48,8 +49,11 @@ function Steps({ sample, po, rules, reload, onReset, problem }) {
   return (
     <>
       <div className="row between">
-        <h2>Demo: step {step + 1} of {STEPS.length}</h2>
-        <button disabled={reset.busy} onClick={startAgain}>Reset demo</button>
+        <h1>Demo: step {step + 1} of {STEPS.length}</h1>
+        <div className="row">
+          <button onClick={onLeave}>Introduction</button>
+          <button disabled={reset.busy} onClick={startAgain}>Reset demo</button>
+        </div>
       </div>
       <ol className="progress" style={{ "--done": `${(step / (STEPS.length - 1)) * 100}%` }}>
         {STEPS.map((name, index) => (
@@ -89,7 +93,7 @@ function Message({ sample, po, latest, reload, done }) {
       <h2>The supplier answers your purchase order</h2>
       <p>One XML message, three lines, three different changes. The field names follow Oracle's public documentation for purchase order acknowledgments.</p>
       <div className="split">
-        <div><h3>Raw XML from the supplier</h3><pre>{sample.xml}</pre></div>
+        <div><h3>Raw XML from the supplier, <mark>changed values</mark> marked</h3><Xml text={sample.xml} lines={sample.lines} /></div>
         <div>
           <h3>What we read from it</h3>
           <LineTable ordered={sample.ordered} lines={done ? latest.lines : sample.lines} results={done} />
@@ -220,8 +224,9 @@ function Audit({ po, latest }) {
             {(data) => data.decisions.filter((d) => d.message_id.startsWith(`${latest.message_id}#`)).reverse().map((d) => (
               <div key={d.decision_id} className="entry">
                 <Result line={d} history />
-                <small className="block">Line {d.order_id.split("#").at(-1)}, {time(d.decided_at)}{d.rule_name && `, rule “${d.rule_name}” version ${d.rule_version}`}</small>
+                <small className="block">{orderName(d.order_id)}, {time(d.decided_at)}{d.rule_name && `, rule “${d.rule_name}” version ${d.rule_version}`}</small>
                 <Differences value={d.differences} />
+                <Cost value={d.cost_impact} />
               </div>
             ))}
           </Loaded>

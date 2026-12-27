@@ -71,7 +71,9 @@ services:
 
   # The dashboard: http://localhost:3000
   web:
-    build: ./frontend
+    build:
+      context: .  # it also reads benchmarks/results
+      dockerfile: frontend/Dockerfile
     ports:
       - "127.0.0.1:3000:80"
     depends_on:
