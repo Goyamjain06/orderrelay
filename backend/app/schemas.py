@@ -44,3 +44,14 @@ class OrderIn(BaseModel):
     quantity: int = Field(gt=0, le=INT4_MAX, strict=True)
     unit_price: Money = Field(gt=0)
     delivery_date: Date
+
+
+class ReplyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: Text
+    order_id: Text
+    item: Text
+    quantity: int = Field(ge=0, le=INT4_MAX, strict=True)
+    unit_price: Money = Field(ge=0)
+    delivery_date: Date
