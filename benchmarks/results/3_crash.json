@@ -1,13 +1,13 @@
 {
   "command": "python3 benchmarks/run.py crash",
-  "finished_at": "2026-12-27T09:50:59+00:00",
+  "finished_at": "2026-12-27T09:52:26+00:00",
   "machine": {
     "cpu": "Apple M4",
     "ram_gb": 16,
     "os": "macOS-15.5-arm64-arm-64bit-Mach-O",
     "power": "Now drawing from 'Battery Power'",
     "docker": "29.6.1, 10 CPUs, 8321515520 bytes of memory",
-    "commit": "3af8f3b",
+    "commit": "3e9843f",
     "uncommitted_changes": false
   },
   "sent": 10000,
@@ -16,8 +16,16 @@
     "api": 9,
     "worker": 9
   },
-  "failed_requests_seen_by_client": 1403,
-  "acknowledged_only_after_resend": 27,
+  "kills_while_client_was_sending": {
+    "api": 9,
+    "worker": 8
+  },
+  "kills_while_replies_were_waiting": {
+    "worker": 8,
+    "api": 8
+  },
+  "failed_requests_seen_by_client": 1941,
+  "acknowledged_only_after_resend": 54,
   "acknowledged_but_not_stored": 0,
   "acknowledged_but_not_decided": 0,
   "messages_with_double_decisions": 0,
@@ -29,126 +37,126 @@
       "exit_code": 137,
       "client_still_sending": true,
       "pending": 0,
-      "stored": 55
+      "stored": 86
     },
     {
       "target": "worker",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 177,
-      "stored": 313
-    },
-    {
-      "target": "api",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 336,
-      "stored": 1131
-    },
-    {
-      "target": "worker",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 271,
-      "stored": 1671
-    },
-    {
-      "target": "api",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 305,
-      "stored": 2446
-    },
-    {
-      "target": "worker",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 191,
-      "stored": 2736
-    },
-    {
-      "target": "api",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 335,
-      "stored": 3517
-    },
-    {
-      "target": "worker",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 215,
-      "stored": 3992
-    },
-    {
-      "target": "api",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 256,
-      "stored": 4739
-    },
-    {
-      "target": "worker",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 149,
-      "stored": 4995
-    },
-    {
-      "target": "api",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 259,
-      "stored": 5739
-    },
-    {
-      "target": "worker",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 318,
-      "stored": 6374
-    },
-    {
-      "target": "api",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 408,
-      "stored": 7157
-    },
-    {
-      "target": "worker",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 317,
-      "stored": 7640
-    },
-    {
-      "target": "api",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 300,
-      "stored": 8417
-    },
-    {
-      "target": "worker",
-      "exit_code": 137,
-      "client_still_sending": true,
-      "pending": 155,
-      "stored": 8639
-    },
-    {
-      "target": "api",
       "exit_code": 137,
       "client_still_sending": true,
       "pending": 304,
-      "stored": 9420
+      "stored": 560
+    },
+    {
+      "target": "api",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 448,
+      "stored": 1383
     },
     {
       "target": "worker",
       "exit_code": 137,
       "client_still_sending": true,
-      "pending": 183,
-      "stored": 9893
+      "pending": 290,
+      "stored": 1896
+    },
+    {
+      "target": "api",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 328,
+      "stored": 2646
+    },
+    {
+      "target": "worker",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 214,
+      "stored": 2941
+    },
+    {
+      "target": "api",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 321,
+      "stored": 3723
+    },
+    {
+      "target": "worker",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 234,
+      "stored": 4209
+    },
+    {
+      "target": "api",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 257,
+      "stored": 5002
+    },
+    {
+      "target": "worker",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 247,
+      "stored": 5560
+    },
+    {
+      "target": "api",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 368,
+      "stored": 6377
+    },
+    {
+      "target": "worker",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 319,
+      "stored": 6936
+    },
+    {
+      "target": "api",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 402,
+      "stored": 7759
+    },
+    {
+      "target": "worker",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 128,
+      "stored": 7978
+    },
+    {
+      "target": "api",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 365,
+      "stored": 8743
+    },
+    {
+      "target": "worker",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 178,
+      "stored": 9125
+    },
+    {
+      "target": "api",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 342,
+      "stored": 9857
+    },
+    {
+      "target": "worker",
+      "exit_code": 137,
+      "client_still_sending": true,
+      "pending": 0,
+      "stored": 10000
     }
   ]
 }
