@@ -2,7 +2,7 @@
 <n1:B2BPurchaseOrderAcknowledgment xmlns:n1="urn:orderrelay:sample">
   <n1:OrderNumber>PO-7001</n1:OrderNumber>
   <n1:SupplierOrderNumber>SO-88120</n1:SupplierOrderNumber>
-  <n1:OrderDate>2027-01-04T09:30:00Z</n1:OrderDate>
+  <n1:OrderDate>2026-12-25T09:30:00Z</n1:OrderDate>
   <n1:AcknowledgmentCode>CHANGE</n1:AcknowledgmentCode>
   <n1:AcknowledgmentReason>Changes on three lines</n1:AcknowledgmentReason>
   <n1:Lines>
@@ -15,7 +15,7 @@
     <n1:Acknowledgments>
       <n1:AcknowledgmentCode>LINECHANGE</n1:AcknowledgmentCode>
       <n1:AcknowledgmentReason>Carrier delay</n1:AcknowledgmentReason>
-      <n1:PromisedDeliveryDate>2027-02-03T00:00:00Z</n1:PromisedDeliveryDate>
+      <n1:PromisedDeliveryDate>2027-01-28T00:00:00Z</n1:PromisedDeliveryDate>
     </n1:Acknowledgments>
   </n1:Lines>
   <n1:Lines>
@@ -46,7 +46,7 @@
     <n1:Acknowledgments>
       <n1:AcknowledgmentCode>RESCHEDULE</n1:AcknowledgmentCode>
       <n1:AcknowledgmentReason>Next production run</n1:AcknowledgmentReason>
-      <n1:PromisedDeliveryDate>2027-02-15T00:00:00Z</n1:PromisedDeliveryDate>
+      <n1:PromisedDeliveryDate>2027-02-09T00:00:00Z</n1:PromisedDeliveryDate>
     </n1:Acknowledgments>
   </n1:Lines>
 </n1:B2BPurchaseOrderAcknowledgment>

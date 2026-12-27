@@ -1,0 +1,26 @@
+# The guided demo, with its own database, next to the real app:
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build --wait db api worker web
+# Then open http://localhost:3001
+name: orderrelay_demo
+
+x-demo-url: &demo-url
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/orderrelay_demo
+
+services:
+  db:
+    environment:
+      POSTGRES_DB: orderrelay_demo
+    ports: !override []
+  migrate:
+    environment: *demo-url
+  api:
+    environment:
+      <<: *demo-url
+      # Turns on "Reset demo". The API refuses it on any other database.
+      DEMO_MODE: "true"
+    ports: !override []
+  worker:
+    environment: *demo-url
+  web:
+    ports: !override
+      - "127.0.0.1:3001:80"

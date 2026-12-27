@@ -8,7 +8,7 @@
       "uom": "EA",
       "quantity": 100,
       "unit_price": "50000.00",
-      "delivery_date": "2027-02-01"
+      "delivery_date": "2027-01-26"
     },
     {
       "line_number": 2,
@@ -17,7 +17,7 @@
       "uom": "EA",
       "quantity": 100,
       "unit_price": "8000.00",
-      "delivery_date": "2027-02-01"
+      "delivery_date": "2027-01-26"
     },
     {
       "line_number": 3,
@@ -26,7 +26,7 @@
       "uom": "EA",
       "quantity": 50,
       "unit_price": "18000.00",
-      "delivery_date": "2027-02-01"
+      "delivery_date": "2027-01-26"
     }
   ]
 }
