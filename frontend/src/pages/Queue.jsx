@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { request, useAction, useLoad, useName } from "../api.js";
-import { day, describe, money, number } from "../format.js";
-import { Acknowledgments, Empty, ErrorNote, Loaded, Ordered, Result } from "../ui.jsx";
+import { day, describe, messageName, money, number, orderName } from "../format.js";
+import { Acknowledgments, Cost, Empty, ErrorNote, Loaded, Ordered, Result, reasonsOf } from "../ui.jsx";
 
 const FIELDS = [
   ["item", "Item", (v) => v],
@@ -64,10 +64,18 @@ function Card({ decision, name, onDone }) {
   return (
     <article className="panel">
       <div className="row between">
-        <h2>{decision.order_id} <small>{decision.message_id}</small></h2>
+        <h2>{orderName(decision.order_id)} <small>{messageName(decision)}</small></h2>
         {decision.rule_name && <span className="quiet">Rule: {decision.rule_name}</span>}
       </div>
       <Result line={decision} />
+      {(decision.acknowledgments || decision.cost_impact) && (
+        <dl className="facts">
+          {decision.acknowledgments && (
+            <div><dt>Supplier's reason</dt><dd>{reasonsOf(decision.acknowledgments) || "None given"}</dd></div>
+          )}
+          {decision.cost_impact && <div><dt>Cost impact</dt><dd><Cost value={decision.cost_impact} /></dd></div>}
+        </dl>
+      )}
       {compared && <table className="compare">
         <thead><tr><th /><th>Order</th><th>Supplier's reply</th><th>Difference</th></tr></thead>
         <tbody>

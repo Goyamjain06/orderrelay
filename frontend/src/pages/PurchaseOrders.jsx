@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLoad } from "../api.js";
 import { time } from "../format.js";
 import { ChangeOrder, Empty, LineTable, Loaded } from "../ui.jsx";
+import { Xml } from "../xml.jsx";
 
 export default function PurchaseOrders() {
   const list = useLoad("/purchase-orders", 5);
@@ -74,7 +75,7 @@ function Message({ message, ordered }) {
       </summary>
       {open && (
         <div className="split">
-          <RawXml id={message.id} />
+          <RawXml message={message} />
           <div>
             <h3>What we read from it</h3>
             <LineTable ordered={ordered} lines={message.lines} />
@@ -85,12 +86,12 @@ function Message({ message, ordered }) {
   );
 }
 
-function RawXml({ id }) {
-  const raw = useLoad(`/acknowledgments/${id}`);
+function RawXml({ message }) {
+  const raw = useLoad(`/acknowledgments/${message.id}`);
   return (
     <div>
-      <h3>Raw XML, exactly as received</h3>
-      <Loaded state={raw}>{(data) => <pre>{data.xml}</pre>}</Loaded>
+      <h3>Raw XML as received, <mark>changed values</mark> marked</h3>
+      <Loaded state={raw}>{(data) => <Xml text={data.xml} lines={message.lines} />}</Loaded>
     </div>
   );
 }

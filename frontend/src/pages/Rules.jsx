@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { request, useAction, useLoad, useName } from "../api.js";
-import { OUTCOMES, number, time } from "../format.js";
+import { OUTCOMES, messageName, number, orderName, time } from "../format.js";
 import { Differences, Empty, ErrorNote, Loaded, Outcome } from "../ui.jsx";
 
 export default function Rules() {
@@ -198,7 +198,7 @@ export function DryRun({ summary, at, open }) {
             {Object.keys(OUTCOMES).flatMap((outcome) => samples[outcome].map((s) => (
               <tr key={s.message_id}>
                 <td data-label="Would be"><Outcome value={outcome} /></td>
-                <td data-label="Sample reply">{s.message_id}</td>
+                <td data-label="Sample reply">{orderName(s.order_id)} <small className="block">{messageName(s)}</small></td>
                 <td data-label="Differences"><Differences value={s.differences} /></td>
                 <td data-label="Why">{s.why.slice(s.why.indexOf(": ") + 2)}</td>
                 <td data-label="Before">{OUTCOMES[s.outcome_now].label}</td>

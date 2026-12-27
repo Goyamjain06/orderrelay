@@ -9,8 +9,30 @@ export const day = (text) =>
   new Date(`${text}T00:00:00`).toLocaleDateString("en-IN", {
     day: "numeric", month: "short", year: "numeric",
   });
+/** In the visitor's own time zone, and it says which one. */
 export const time = (text) =>
-  new Date(text).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  new Date(text).toLocaleString("en-IN", {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "numeric", minute: "2-digit", timeZoneName: "short",
+  });
+
+/** "PO-7001#2" is an ID. People read "PO-7001, line 2". */
+export const orderName = (id) => id.replace(/#(\d+)$/, ", line $1").replace(/#\?$/, ", unknown line");
+/** Lines of one XML message share its ID: "ACK-1#2" came in message ACK-1. */
+export const messageName = ({ message_id: id, order_id: order }) =>
+  (order.includes("#") ? id.replace(/#\d+$/, "") : id);
+
+/** What an answer does to the line total. The server did the arithmetic. */
+export function costWords(cost) {
+  if (!cost) return null;
+  if (cost.quantity_changed) {
+    return `Line total ${money(cost.ordered_total)} → ${money(cost.new_total)}`;
+  }
+  if (!/[1-9]/.test(cost.change)) return "Same total cost";
+  const less = cost.change.startsWith("-");
+  const units = `${number(cost.quantity)} ${cost.quantity === 1 ? "unit" : "units"}`;
+  return `${money(cost.change.replace("-", ""))} ${less ? "less" : "more"} for ${units}`;
+}
 
 export const OUTCOMES = {
   auto_accept: { label: "Accepted", icon: "✓" },

@@ -1,4 +1,5 @@
-import { OUTCOMES, changes, day, describe, money, number } from "./format.js";
+import { OUTCOMES, changes, costWords, day, describe, money, number } from "./format.js";
+import { Code } from "./xml.jsx";
 
 export function Outcome({ value }) {
   const { label, icon } = OUTCOMES[value];
@@ -80,7 +81,7 @@ export function Result({ line, history }) {
     );
   }
   if (!line.why) {
-    return <span className="quiet">{line.status === "failed" ? "Failed, see the Failed page" : "Being checked…"}</span>;
+    return <span className="quiet">{line.status === "failed" ? "Failed, see Operations" : "Being checked…"}</span>;
   }
   return (
     <span className={`result ${line.outcome}`}>
@@ -107,17 +108,26 @@ export function Ordered({ order }) {
   );
 }
 
+export function Cost({ value }) {
+  const words = costWords(value);
+  return words && <span className="cost">{words}</span>;
+}
+
+export const reasonsOf = (acknowledgments) =>
+  (acknowledgments ?? []).map((a) => a.AcknowledgmentReason).filter(Boolean).join(", ");
+
 function Answer({ order, line }) {
   // No values to compare: show the supplier's own codes instead.
   if (!line.differences || line.differences.compared === false || line.item === null) {
     return <Acknowledgments value={line.acknowledgments} />;
   }
   const list = changes(order, line);
-  const reasons = line.acknowledgments.map((a) => a.AcknowledgmentReason).filter(Boolean).join(", ");
+  const reasons = reasonsOf(line.acknowledgments);
   return (
     <>
       {list.length === 0 ? "As ordered" : list.map((text) => <span key={text} className="diff">{text}</span>)}
       {reasons && <small className="block">{reasons}</small>}
+      <Cost value={line.cost_impact} />
     </>
   );
 }
@@ -157,7 +167,12 @@ export function ChangeOrder({ value }) {
     <section className="changeorder">
       <h3>Change order for the accepted changes</h3>
       <p><span className="tag">{value.label}</span></p>
-      <pre>{JSON.stringify(value.changePurchaseOrder, null, 2)}</pre>
+      <ul>
+        {value.cost_impact.map((cost) => (
+          <li key={cost.line_number}>Line {cost.line_number}: {costWords(cost)}</li>
+        ))}
+      </ul>
+      <Code text={JSON.stringify(value.changePurchaseOrder, null, 2)} />
       <p className="quiet">An ERP would fill in {value.filled_in_by_erp.join(" and ")} itself.</p>
     </section>
   );
