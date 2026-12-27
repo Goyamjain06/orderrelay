@@ -12,6 +12,7 @@ from app.ack_plan import PlannedLine, plan
 from app.ack_xml import MAX_BYTES, AckMessage, BadMessage, read_ack
 from app.change_order import preview
 from app.compare import compare
+from app.cost import cost_impact
 from app.db import engine
 from app.demo import save_purchase_order
 from app.newest_ack import REPLACED_BY, is_superseded, lock_po, supersede_undecided
@@ -223,6 +224,7 @@ def _show_line(row, clauses) -> dict[str, Any]:
            if name != "ack_message_id" and not name.startswith("o_")},
         "unit_price": money_text(row["unit_price"]),
         "differences": differences,
+        "cost_impact": cost_impact(row),
         "superseded": is_superseded(row),
         "why": row["outcome"] and why(
             row["outcome"], row["reason"], row["matched_rules"], clauses, row["detail"]),

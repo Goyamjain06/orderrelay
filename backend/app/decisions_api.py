@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Connection, text
 
+from app.cost import cost_impact
 from app.db import engine
 from app.newest_ack import REPLACED_BY, is_superseded, lock_po
 from app.schemas import INT8_MAX, Text, money_text
@@ -177,5 +178,5 @@ def _show(row, clauses) -> dict[str, Any]:
         "superseded": is_superseded(row),
         "why": why(row["outcome"], row["reason"], row["matched_rules"], clauses,
                    row["detail"]),
-        "order": order, "reply": reply, "review": review,
+        "order": order, "reply": reply, "review": review, "cost_impact": cost_impact(row),
     }

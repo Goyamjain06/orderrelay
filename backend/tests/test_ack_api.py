@@ -38,6 +38,9 @@ def test_one_po_with_mixed_results(client, po, activate_rule):
         ("3", "reject", "rule_matched", rule_id, 1),
     ]
     assert result["not_acknowledged"] == []
+    cost = result["lines"][2]["cost_impact"]
+    assert (cost["quantity_changed"], cost["ordered_total"], cost["new_total"]) == (
+        True, "900000.00", "540000.00")
     assert_each_reply_decided_once(["ACK-1#1", "ACK-1#2", "ACK-1#3"])
 
 
@@ -57,6 +60,9 @@ def test_change_order_preview(client, po, activate_rule):
     assert result["change_order"] == {
         "label": "Preview, not connected to an ERP",
         "filled_in_by_erp": ["SoldToLegalEntityId", "ScheduleNumber"],
+        "cost_impact": [{"line_number": "1", "quantity": 100, "quantity_changed": False,
+                         "ordered_total": "5000000.00", "new_total": "5000000.00",
+                         "change": "0.00"}],
         "changePurchaseOrder": {
             "OrderNumber": PO, "SupplierOrderNumber": "SO-88120",
             "ChangeOrderDescription": "Changes on three lines",
@@ -67,7 +73,10 @@ def test_change_order_preview(client, po, activate_rule):
     # A person approves line 2, so its price joins the preview.
     client.post(f"/decisions/{result['lines'][1]['decision_id']}/review",
                 json={"action": "approve", "reviewer": "Asha"})
-    entries = latest(client)["change_order"]["changePurchaseOrder"]["PurchaseOrderEntryLine"]
+    change_order = latest(client)["change_order"]
+    assert [(c["line_number"], c["change"]) for c in change_order["cost_impact"]] == [
+        ("1", "0.00"), ("2", "56000.00")]
+    entries = change_order["changePurchaseOrder"]["PurchaseOrderEntryLine"]
     assert entries == [line_1, {"LineNumber": "2", "Price": "8560.00",
                                 "ChangeReason": "Component cost increase", "Action": "CHANGE"}]
 

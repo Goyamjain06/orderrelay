@@ -7,6 +7,8 @@ mapping from the acknowledgment to the changePurchaseOrder service.
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.cost import cost_impact
+
 LABEL = "Preview, not connected to an ERP"
 
 
@@ -32,6 +34,10 @@ def preview(po_number: str, messages: Sequence[Mapping[str, Any]],
     return {
         "label": LABEL,
         "filled_in_by_erp": ["SoldToLegalEntityId", "ScheduleNumber"],
+        # Beside the change order, not in it: the mapping has no field for this.
+        "cost_impact": sorted(
+            ({"line_number": line["line_number"], **cost_impact(line)} for line, _ in changed),
+            key=lambda c: int(c["line_number"])),
         "changePurchaseOrder": order,
     }
 

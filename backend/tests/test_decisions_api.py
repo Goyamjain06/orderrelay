@@ -75,6 +75,8 @@ def test_queue_shows_order_and_reply(client, waiting):
                             "unit_price": "50500.00", "delivery_date": "2026-01-04"}
     assert row["reason"] == "no_matching_rule"
     assert row["differences"]["delay_days"] == 3
+    assert (row["cost_impact"]["ordered_total"], row["cost_impact"]["new_total"]) == (
+        "5000000.00", "4040000.00")
 
 
 def test_queue_with_an_unknown_order(client):
@@ -82,6 +84,7 @@ def test_queue_with_an_unknown_order(client):
     decide_everything()
     [row] = client.get("/approval-queue").json()["decisions"]
     assert (row["order"], row["reason"]) == (None, "unknown_order")
+    assert row["cost_impact"] is None
 
 
 def test_overview_adds_up(client, flow, replies):
