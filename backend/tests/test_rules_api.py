@@ -11,77 +11,18 @@ import pytest
 from sqlalchemy import text
 
 import app.rules_api as rules_api
-import app.worker as worker
 from app.db import engine
-from app.fake_data import generate, load
 from app.llm import LLMError, LLMTimeout, get_provider
 from app.main import app
-from tests.fake_llm import FakeLLM, question, rule_answer
-from tests.helpers import assert_each_reply_decided_once, count, query, wait_until
-from tests.rule_examples import EXAMPLE, rule
+from tests.fake_llm import question, rule_answer
+from tests.helpers import (
+    assert_each_reply_decided_once, count, decide_everything, query, wait_until,
+)
+from tests.rule_examples import ENGLISH, EXAMPLE, NEW_RULE, rule
 from tests.test_exact_match_rule import EXACT_MATCH
 from tests.test_llm import ollama_server
 
-ENGLISH = ("Accept delays up to 3 days if the price is the same. "
-           "Send anything above a 5% price increase for approval.")
 LATE_REJECT = rule("reject", ("days_late", "gt", 3))
-NEW_RULE = {"name": "Small delays", "text": ENGLISH}
-
-
-@pytest.fixture
-def llm():
-    """Whatever is put in llm.answers is what "the model" says next."""
-    fake = FakeLLM()
-    app.dependency_overrides[get_provider] = lambda: fake
-    yield fake
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def replies():
-    orders, replies, _ = generate(300, seed=42)
-    load(orders, replies)
-    return replies
-
-
-@pytest.fixture
-def flow(client, llm):
-    """Short calls for the steps of the flow."""
-
-    class Flow:
-        def create(self, definition=EXAMPLE, rule_id=None):
-            llm.answers.append(rule_answer(definition))
-            path = f"/rules/{rule_id}/versions" if rule_id else "/rules"
-            body = {"text": ENGLISH} if rule_id else NEW_RULE
-            response = client.post(path, json=body)
-            assert response.status_code == 201, response.text
-            return response.json()["rule_id"], response.json()["version"]
-
-        def dry_run(self, key):
-            return client.post(f"/rules/{key[0]}/versions/{key[1]}/dry-run")
-
-        def approve(self, key):
-            return client.post(f"/rules/{key[0]}/versions/{key[1]}/approve",
-                               json={"approved_by": "Manager"})
-
-        def activate(self, key):
-            return client.post(f"/rules/{key[0]}/versions/{key[1]}/activate")
-
-        def all_steps(self, key):
-            steps = [self.dry_run(key), self.approve(key), self.activate(key)]
-            assert [s.status_code for s in steps] == [200] * 3, [s.text for s in steps]
-            return steps[0].json()
-
-        def status(self, key):
-            return query("SELECT status FROM rule_versions "
-                         "WHERE rule_id = :r AND version = :v", r=key[0], v=key[1])[0]["status"]
-
-    return Flow()
-
-
-def decide_everything():
-    while worker.process_next():
-        pass
 
 
 # --- Creating drafts --------------------------------------------------------

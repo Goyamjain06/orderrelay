@@ -44,6 +44,12 @@ class Approval(BaseModel):
     approved_by: Text
 
 
+class Deactivation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    deactivated_by: Text
+    reason: Text
+
+
 @router.post("", status_code=201)
 def create_rule(body: NewRule, provider: Provider, response: Response):
     """Convert English to a draft. A clarification saves nothing."""
@@ -62,14 +68,14 @@ def edit_rule(rule_id: RuleId, body: NewVersion, provider: Provider, response: R
 def list_rules():
     with engine.connect() as conn:
         rows = conn.execute(text(f"{SELECT_VERSIONS} ORDER BY v.rule_id, v.version"))
-        return [_show(row) for row in rows.mappings()]
+        return [_show(conn, row) for row in rows.mappings()]
 
 
 @router.get("/{rule_id}")
 def get_rule(rule_id: RuleId):
     """Every version of one rule, oldest first."""
     with engine.connect() as conn:
-        return [_show(row) for row in _versions(conn, rule_id)]
+        return [_show(conn, row) for row in _versions(conn, rule_id)]
 
 
 @router.post("/{rule_id}/versions/{version}/dry-run")
@@ -117,7 +123,7 @@ def approve_rule(rule_id: RuleId, version: Version, body: Approval):
             """),
             {"rule_id": rule_id, "version": version, "approved_by": body.approved_by},
         )
-        return _show(_version(conn, rule_id, version))
+        return _show(conn, _version(conn, rule_id, version))
 
 
 @router.post("/{rule_id}/versions/{version}/activate")
@@ -142,7 +148,31 @@ def activate_rule(rule_id: RuleId, version: Version):
                 WHERE rule_id = :rule_id AND version = :version
             """), key,
         )
-        return _show(_version(conn, rule_id, version))
+        return _show(conn, _version(conn, rule_id, version))
+
+
+@router.post("/{rule_id}/versions/{version}/deactivate")
+def deactivate_rule(rule_id: RuleId, version: Version, body: Deactivation):
+    """Switch an active rule off. Old decisions and the version itself stay.
+
+    The set of active rules changes, so every earlier dry run becomes stale.
+    """
+    with engine.begin() as conn:
+        _lock_rules(conn)
+        row = _version(conn, rule_id, version)
+        _require(row["status"] == "active",
+                 f"Version is {row['status']}: only an active rule can be switched off")
+        conn.execute(
+            text("""
+                UPDATE rule_versions
+                SET status = 'retired', deactivated_by = :by, deactivated_at = now(),
+                    deactivation_reason = :reason
+                WHERE rule_id = :rule_id AND version = :version
+            """),
+            {"rule_id": rule_id, "version": version,
+             "by": body.deactivated_by, "reason": body.reason},
+        )
+        return _show(conn, _version(conn, rule_id, version))
 
 
 # --- helpers ----------------------------------------------------------------
@@ -178,7 +208,7 @@ def _convert_and_save(english: str, provider: LLMProvider, response: Response,
              "definition": result.model_dump_json(),
              "provider": provider.name, "model": provider.model},
         ).scalar_one()
-        return {"result": "draft", **_show(_version(conn, rule_id, version))}
+        return {"result": "draft", **_show(conn, _version(conn, rule_id, version))}
 
 
 def _lock_rules(conn: Connection) -> None:
@@ -211,16 +241,25 @@ def _require(condition: bool, problem: str) -> None:
 
 def _require_fresh_dry_run(conn: Connection, row) -> None:
     _require(row["dry_run_at"] is not None, "Do a dry run first")
-    _require(row["dry_run_summary"]["active_rules"] == fingerprint(active_rules(conn)),
+    _require(_dry_run_is_fresh(conn, row),
              "The active rules changed after the dry run: do a new dry run")
 
 
-def _show(row) -> dict[str, Any]:
+def _dry_run_is_fresh(conn: Connection, row) -> bool:
+    return row["dry_run_summary"]["active_rules"] == fingerprint(active_rules(conn))
+
+
+def _show(conn: Connection, row) -> dict[str, Any]:
     """A version for the manager, with a plain English reading of the JSON."""
     return {
         **{name: row[name] for name in (
             "rule_id", "name", "version", "status", "source_text", "definition",
-            "llm_provider", "llm_model", "dry_run_at", "approved_by", "approved_at",
+            "llm_provider", "llm_model", "created_at", "dry_run_at", "dry_run_summary",
+            "approved_by", "approved_at",
+            "deactivated_by", "deactivated_at", "deactivation_reason",
         )},
+        "dry_run_is_stale":
+            row["status"] in ("draft", "approved") and row["dry_run_at"] is not None
+            and not _dry_run_is_fresh(conn, row),
         "plain_english": explain(RuleDefinition.model_validate(row["definition"])),
     }

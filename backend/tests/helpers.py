@@ -74,3 +74,10 @@ def assert_each_reply_decided_once(message_ids):
         if (r["status"], r["decisions"], r["audit_rows"]) != ("done", 1, 1)
     ]
     assert wrong == []
+
+
+def decide_everything():
+    from app.worker import process_next
+
+    while process_next():
+        pass
