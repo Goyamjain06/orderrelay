@@ -2,7 +2,7 @@
 
 Checks supplier replies against orders using rules a manager has approved.
 
-**Status:** Day 1 of 5. The API stores orders and replies. Comparing, deciding and the dashboard come next.
+**Status:** Day 2 of 5. Replies are stored, compared with their orders and processed by a worker. There are no rules yet, so every reply is sent for human approval.
 
 ## Run it
 
@@ -10,7 +10,7 @@ You need Docker.
 
 ```bash
 cp .env.example .env      # then change the password
-docker compose up -d --build --wait db api
+docker compose up -d --build --wait db api worker
 docker compose run --rm api python -m app.fake_data --count 1000 --seed 42
 ```
 
@@ -25,7 +25,20 @@ curl -X POST http://localhost:8000/replies \
        "quantity": 80, "unit_price": "50500.00", "delivery_date": "2026-01-04"}'
 ```
 
+If a `message_id` arrives again with different content, the first message is kept and the response lists the fields that differ.
+
 Send money as a string. JSON floats are refused, because floats cannot hold every price exactly.
+
+## Watch the worker
+
+```bash
+docker compose logs -f worker                     # live decisions
+docker compose up -d --scale worker=2 worker      # run two workers
+curl http://localhost:8000/failed-replies         # replies that failed 3 times
+curl -X POST http://localhost:8000/failed-replies/1/retry   # retry one, by its id
+```
+
+A reply gets at most 3 attempts, waiting 5 and then 30 seconds in between. After that it is marked `failed` until someone retries it.
 
 ## Test it
 
