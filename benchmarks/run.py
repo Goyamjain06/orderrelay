@@ -14,6 +14,7 @@ import platform
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -246,8 +247,12 @@ def crash(count: int) -> None:
     workers = compose("ps", "-q", "worker").split()
     victims = [api[0], workers[0], api[0], workers[1]]
 
+    # Into a file, not a pipe: nobody reads while we kill things, and a full
+    # pipe would block the client for ever.
+    output = tempfile.TemporaryFile("w+")
     sender = subprocess.Popen(client(count), cwd=ROOT, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                              stdout=output, stderr=subprocess.DEVNULL)
+    give_up = time.monotonic() + 600
     wait_for("SELECT least(count(*), 1) FROM replies WHERE message_id LIKE 'MSG-42-%'", 1)
     kills = []
 
@@ -263,6 +268,9 @@ def crash(count: int) -> None:
         run("docker", "start", container)
 
     while sender.poll() is None:
+        if time.monotonic() > give_up:
+            sender.kill()
+            sys.exit("The client did not finish in 10 minutes")
         kill(victims[len(kills) % len(victims)], sending=True)
         time.sleep(0.7)
     # The client is done; keep killing workers while they finish the queue.
@@ -271,7 +279,8 @@ def crash(count: int) -> None:
         time.sleep(1.5)
     wait_for(PENDING, 0)
 
-    sent = json.loads(sender.stdout.read())
+    output.seek(0)
+    sent = json.loads(output.read())
     acked = set(sent["acked"])
     rows = {}
     for line in sql("""
