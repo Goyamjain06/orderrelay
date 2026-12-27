@@ -59,9 +59,17 @@ def test_dry_run_on_the_history_counts_what_the_worker_would_decide(client, llm)
     assert {c["from"] for c in summary["changes"]} == {"human_approval"}
     assert snapshot() == before
 
+    orders, replies, _ = history.generate(history.COUNT, history.SEED)
+    same = sum(all(reply[field] == value for field, value in order.items())
+               for order, reply in zip(orders, replies, strict=True))
+    assert summary["accepted"] == {
+        "exact": same, "changed": summary["counts"]["auto_accept"] - same}
+    assert same > 0 and summary["accepted"]["changed"] > 0
+    first = summary["samples"]["auto_accept"][0]["differences"]
+    assert first["delay_days"] > 0  # samples with a change come first
+
     client.post(f"{path}/approve", json={"approved_by": "Asha"})
     client.post(f"{path}/activate")
-    orders, replies, _ = history.generate(history.COUNT, history.SEED)
     from app.fake_data import load
     load(orders, [{**reply, "message_id": f"AGAIN-{i}"} for i, reply in enumerate(replies)])
     decide_everything()

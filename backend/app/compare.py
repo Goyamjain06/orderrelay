@@ -17,6 +17,12 @@ class Differences:
     price_change_percent: Decimal
     delay_days: int  # positive: late, negative: early
 
+    @property
+    def none(self) -> bool:
+        """The reply is exactly what was ordered."""
+        return self.item_matches and not (
+            self.quantity_change or self.unit_price_change or self.delay_days)
+
     def as_json(self) -> dict[str, Any]:
         """For the audit log. Decimals become strings, never floats."""
         return {

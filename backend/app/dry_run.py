@@ -27,8 +27,9 @@ def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule
     """
     proposed = [r for r in active if r.rule_id != candidate.rule_id] + [candidate]
     clauses = clauses_of((r.rule_id, r.version, r.definition) for r in proposed)
-    counts, changes = Counter(), Counter()
-    samples = {outcome: [] for outcome in OUTCOMES}
+    counts, changes, accepted = Counter(), Counter(), Counter()
+    changed_samples = {outcome: [] for outcome in OUTCOMES}
+    exact_samples = {outcome: [] for outcome in OUTCOMES}
 
     for order, reply in _latest_replies(conn, limit, history):
         if reply["preset_outcome"]:  # no rule can change these
@@ -41,8 +42,12 @@ def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule
         counts[after.outcome] += 1
         if before.outcome != after.outcome:
             changes[before.outcome, after.outcome] += 1
-        if len(samples[after.outcome]) < SAMPLES_PER_GROUP:
-            samples[after.outcome].append({
+        exact = differences is not None and differences.none
+        if after.outcome == "auto_accept":
+            accepted["exact" if exact else "changed"] += 1
+        samples = (exact_samples if exact else changed_samples)[after.outcome]
+        if len(samples) < SAMPLES_PER_GROUP:
+            samples.append({
                 "message_id": reply["message_id"],
                 "order_id": reply["order_id"],
                 "reason": after.reason,
@@ -56,7 +61,11 @@ def dry_run(conn: Connection, candidate: ActiveRule, active: Sequence[ActiveRule
     return {
         "total": counts.total(),
         "counts": {outcome: counts[outcome] for outcome in OUTCOMES},
-        "samples": samples,
+        # How many accepted replies differ from their order at all.
+        "accepted": {"exact": accepted["exact"], "changed": accepted["changed"]},
+        # Replies with a change first: they show what the rule really does.
+        "samples": {o: (changed_samples[o] + exact_samples[o])[:SAMPLES_PER_GROUP]
+                    for o in OUTCOMES},
         "changed": changes.total(),
         "changes": [
             {"from": old, "to": new, "count": count}

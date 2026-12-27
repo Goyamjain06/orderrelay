@@ -9,7 +9,7 @@ import { Samples } from "./Rules.jsx";
 export const STEPS = ["Message", "English rule", "Dry run", "Activate", "Results", "Audit and change order"];
 
 /** Every step uses the same API as the real app. Progress is read from the
-    server, so reloading the page continues where you were. */
+    server, so "Continue" after a reload goes on where you were. */
 export default function Demo({ sample, overview, onReset, onLeave }) {
   const po = useLoad(`/purchase-orders/${sample.po_number}`, 2);
   const rules = useLoad("/rules");
@@ -181,11 +181,15 @@ function Test({ rule, reload, done }) {
 
 /** What the rule would have done, straight from the dry run's own counts. */
 function Effect({ summary }) {
-  const { counts, total, changes, samples } = summary;
+  const { accepted, counts, total, changes, samples } = summary;
   const saved = changes.filter((c) => c.from === "human_approval").reduce((sum, c) => sum + c.count, 0);
   return (
     <section className="effect">
       <p className="headline"><b>{number(saved)}</b> of {number(total)} past replies would no longer need a person</p>
+      <p>
+        <b>{number(accepted.exact)}</b> matched the order exactly.{" "}
+        <b>{number(accepted.changed)}</b> had a change that the rule allows.
+      </p>
       <div className="bar" aria-hidden="true">
         {Object.keys(OUTCOMES).map((name) => counts[name] > 0 && (
           <span key={name} className={name} style={{ flexGrow: counts[name] }} />
