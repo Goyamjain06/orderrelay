@@ -1,6 +1,6 @@
 import { request, useAction } from "./api.js";
 import { OUTCOMES, changes, costWords, day, describe, money, number } from "./format.js";
-import { Code } from "./xml.jsx";
+import { Json } from "./xml.jsx";
 
 export function Outcome({ value }) {
   const { label, icon } = OUTCOMES[value];
@@ -171,12 +171,12 @@ export function Cost({ value }) {
 export const reasonsOf = (acknowledgments) =>
   (acknowledgments ?? []).map((a) => a.AcknowledgmentReason).filter(Boolean).join(", ");
 
-function Answer({ order, line }) {
+function Answer({ order, line, earlier }) {
   // No values to compare: show the supplier's own codes instead.
   if (!line.differences || line.differences.compared === false || line.item === null) {
     return <Acknowledgments value={line.acknowledgments} />;
   }
-  const list = changes(order, line);
+  const list = changes(order, line, earlier);
   const reasons = reasonsOf(line.acknowledgments);
   return (
     <>
@@ -187,8 +187,9 @@ function Answer({ order, line }) {
   );
 }
 
-/** Ordered against answered, one row per line. Used by the demo and the PO page. */
-export function LineTable({ ordered, lines, missing = [], results = true }) {
+/** Ordered against answered, one row per line. Used by the demo and the PO page.
+    `earlier` holds the lines of the answer before this one. */
+export function LineTable({ ordered, lines, earlier = [], missing = [], results = true }) {
   const find = (value) => ordered.find((o) => o.line_number === Number(value));
   return (
     <table className="cards lines">
@@ -200,7 +201,8 @@ export function LineTable({ ordered, lines, missing = [], results = true }) {
           <tr key={index}>
             <td data-label="Line">{line.line_number ?? "–"}</td>
             <td data-label="Ordered"><Ordered order={find(line.line_number)} /></td>
-            <td data-label="Supplier's answer"><Answer order={find(line.line_number)} line={line} /></td>
+            <td data-label="Supplier's answer"><Answer order={find(line.line_number)} line={line}
+              earlier={earlier.find((e) => e.line_number === line.line_number)} /></td>
             {results && <td data-label="Result"><Result line={line} /></td>}
           </tr>
         ))}
@@ -217,17 +219,23 @@ export function LineTable({ ordered, lines, missing = [], results = true }) {
   );
 }
 
-export function ChangeOrder({ value }) {
+/** `added` holds the numbers of the lines that a person approved. */
+export function ChangeOrder({ value, added = [] }) {
+  const order = value.changePurchaseOrder;
   return (
     <section className="changeorder">
       <h3>Change order for the accepted changes</h3>
       <p><span className="tag">{value.label}</span></p>
       <ul>
         {value.cost_impact.map((cost) => (
-          <li key={cost.line_number}>Line {cost.line_number}: {costWords(cost)}</li>
+          <li key={cost.line_number}>
+            {added.includes(cost.line_number) ? <mark>Line {cost.line_number}: {costWords(cost)}, approved by a person</mark>
+              : <>Line {cost.line_number}: {costWords(cost)}</>}
+          </li>
         ))}
       </ul>
-      <Code text={JSON.stringify(value.changePurchaseOrder, null, 2)} />
+      <Json value={order} depth={2} label="Change order as JSON" note="approved line marked"
+        marked={order.PurchaseOrderEntryLine.filter((l) => added.includes(l.LineNumber))} />
       <p className="quiet">An ERP would fill in {value.filled_in_by_erp.join(" and ")} itself.</p>
     </section>
   );

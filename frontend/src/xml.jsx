@@ -1,19 +1,24 @@
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { describe } from "./format.js";
 
-/** Long text wraps, and a button says how much more there is below. */
-export function Code({ text, children, below = "", startOpen = false }) {
-  const [open, setOpen] = useState(startOpen);
+/** Long text with whole lines, in a box of fixed height that scrolls by itself.
+    The first marked part is brought into view, without moving the page. */
+export function Code({ text, children, label, note }) {
+  const box = useRef(null);
+  useEffect(() => {
+    const mark = box.current.querySelector("mark");
+    if (!mark) return;
+    const { clientHeight, clientWidth } = box.current;
+    box.current.scrollTop = mark.offsetTop - clientHeight / 2;
+    // A mark over several lines starts at the left, so stay there.
+    const oneLine = !mark.textContent.includes("\n");
+    box.current.scrollLeft = oneLine ? mark.offsetLeft + mark.offsetWidth + 16 - clientWidth : 0;
+  }, [text, note]);
   const lines = text.trimEnd().split("\n").length;
-  const long = lines > 20;
   return (
-    <div className={`code ${long && !open ? "short" : ""}`}>
-      <pre>{children ?? text}</pre>
-      {long && (
-        <button aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Show less" : `Show all ${lines} lines${below}`}
-        </button>
-      )}
+    <div className="code">
+      <pre ref={box} tabIndex={0} role="region" aria-label={label}>{children ?? text}</pre>
+      <small>{lines} lines{note && `, ${note}`}. Scroll to see all.</small>
     </div>
   );
 }
@@ -48,9 +53,23 @@ export function Xml({ text, lines }) {
   }
   const marked = parts.length / 2;
   return (
-    <Code text={text} startOpen={window.matchMedia("(min-width: 821px)").matches}
-      below={marked > 0 ? ` with ${marked} changed ${marked === 1 ? "value" : "values"}` : ""}>
+    <Code text={text} label="Raw XML" note={marked > 0 && `${marked} changed ${marked === 1 ? "value" : "values"}`}>
       {parts}{text.slice(end)}
     </Code>
   );
+}
+
+/** JSON with some of its objects marked. `depth` is how far they are nested. */
+export function Json({ value, marked, depth, label, note }) {
+  const text = JSON.stringify(value, null, 2);
+  const parts = [];
+  let end = 0;
+  for (const item of marked) {
+    const part = JSON.stringify(item, null, 2).replaceAll("\n", `\n${"  ".repeat(depth)}`);
+    const start = text.indexOf(part, end);
+    if (start < 0) continue;
+    parts.push(text.slice(end, start), <mark key={start}>{part}</mark>);
+    end = start + part.length;
+  }
+  return <Code text={text} label={label} note={parts.length > 0 && note}>{parts}{text.slice(end)}</Code>;
 }

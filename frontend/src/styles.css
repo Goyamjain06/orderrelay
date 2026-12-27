@@ -145,11 +145,22 @@ mark { padding: 1px 3px; background: #ffe08a; color: inherit; border-radius: 3px
 .facts dt { font-size: 13px; color: var(--quiet); }
 .facts dd { margin: 0; font-weight: 600; }
 .facts .cost { font-size: inherit; }
-.code { position: relative; margin: 6px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--page); overflow: hidden; }
-.code pre, .split .code pre { max-height: none; margin: 0; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
-.code.short pre { max-height: 400px; overflow: hidden; }
-.code.short::after { content: ""; position: absolute; left: 0; right: 0; bottom: 38px; height: 48px; background: linear-gradient(transparent, var(--page)); pointer-events: none; }
-.code button { position: relative; z-index: 1; display: block; width: 100%; height: 38px; border: 0; border-top: 1px solid var(--line); border-radius: 0; font-size: 13px; }
+.code { margin: 6px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--page); overflow: hidden; }
+.code pre, .split .code pre { position: relative; height: 340px; max-height: none; margin: 0; overflow: scroll; white-space: pre; border-radius: 0; }
+.code pre::-webkit-scrollbar { width: 10px; height: 10px; }
+.code pre::-webkit-scrollbar-thumb { background: #b8c0ca; border: 2px solid var(--page); border-radius: 6px; }
+.code small { display: block; padding: 5px 12px; background: #fff; border-top: 1px solid var(--line); }
+.headline { margin: 14px 0; font-size: 21px; font-weight: 600; line-height: 1.3; }
+.headline b { font-size: 34px; color: var(--accent); }
+.effect .tile b { font-size: 34px; }
+.effect .tiles { margin-bottom: 18px; }
+.review { margin-top: 8px; padding: 10px 12px; background: var(--page); border-left: 4px solid var(--warn); }
+.review .row { margin-bottom: 0; }
+.review input { width: 150px; }
+.summary { margin-top: 20px; padding: 16px 20px; background: #e8f6ea; border-left: 4px solid var(--good); }
+.summary .headline { margin: 0; }
+a.button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+a.button.main:hover { background: #173c6d; }
 button.link { padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; text-decoration: underline; }
 .opened > td { border-bottom: 0; }
 .detail > td { background: var(--page); padding: 12px 14px; }
@@ -171,6 +182,9 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); fon
   .hero h1 { font-size: 28px; }
   .split pre { max-height: 220px; }
   .step { padding: 16px; }
+  .code pre, .split .code pre { height: 240px; }
+  .effect .tiles { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .effect .tile .outcome { white-space: normal; font-size: 13px; }
   .inline { flex-wrap: wrap; }
   .progress em { display: none; }
   .progress [aria-current] em { display: block; position: absolute; left: 0; right: 0; }
