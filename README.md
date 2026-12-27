@@ -136,7 +136,7 @@ Settings are explained in [.env.example](.env.example).
 
 ## Measured results
 
-Every number here comes from the raw files in [benchmarks/results](benchmarks/results).
+Every number here comes from the raw files in [benchmarks/results](benchmarks/results). The speed, duplicate and crash tests were run again after XML acknowledgments were added. They send JSON replies; the XML endpoint itself has not been benchmarked.
 
 **Machine:** Apple M4 with 16 GB of memory, macOS 15.5, Docker 29.6.1 with 10 CPUs and 7.75 GiB of memory. **All benchmarks ran on battery power.** The client, API, workers and Postgres shared this one laptop.
 
@@ -146,9 +146,9 @@ Receiving and processing were **measured separately**: the workers were stopped 
 
 | | Median time | Replies per second |
 |---|---|---|
-| API receives and stores (20 connections) | 9.085 s | 1,101 |
-| 1 worker decides | 11.378 s | 879 |
-| 2 workers decide | 6.433 s | 1,554 |
+| API receives and stores (20 connections) | 9.155 s | 1,092 |
+| 1 worker decides | 11.514 s | 869 |
+| 2 workers decide | 6.701 s | 1,492 |
 
 `python3 benchmarks/run.py speed`
 
@@ -166,7 +166,7 @@ The API and two workers were killed with `kill -9` again and again while a clien
 | Acknowledged but lost | **0** | 0 |
 | Decided twice | **0** | 0 |
 
-There were 18 kills: 9 of the API and 9 of a worker. **17 of the 18 happened mid-run.** The last worker kill came after all replies were stored and decided. The client saw 1,941 failed requests, and 54 messages were acknowledged only after being sent again.
+There were 18 kills: 9 of the API and 9 of a worker. All 18 happened while the client was still sending. The client saw 2,371 failed requests, and 39 messages were acknowledged only after being sent again.
 
 `python3 benchmarks/run.py crash`
 
