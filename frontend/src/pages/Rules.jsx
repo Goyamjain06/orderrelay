@@ -1,25 +1,26 @@
 import { useState } from "react";
 import { request, useAction, useLoad, useName } from "../api.js";
 import { OUTCOMES, messageName, number, orderName, time } from "../format.js";
-import { Differences, Empty, ErrorNote, Loaded, Outcome } from "../ui.jsx";
+import { Differences, Empty, ErrorNote, Examples, Loaded, Outcome, recordedLabel } from "../ui.jsx";
 
 export default function Rules() {
   const rules = useLoad("/rules");
+  const recorded = useLoad("/sample").data?.recorded;
   return (
     <>
-      <Writer onSaved={rules.reload} />
+      <Writer recorded={recorded} onSaved={rules.reload} />
       <Loaded state={rules} isEmpty={(d) => d.length === 0} empty={<Empty title="No rules yet">Write one above in plain English. It decides nothing until you have tested, approved and activated it.</Empty>}>
         {(versions) =>
           Object.values(Object.groupBy(versions, (v) => v.rule_id))
             .reverse()
-            .map((list) => <Rule key={list[0].rule_id} versions={list} reload={rules.reload} />)}
+            .map((list) => <Rule key={list[0].rule_id} versions={list} recorded={recorded} reload={rules.reload} />)}
       </Loaded>
     </>
   );
 }
 
 /** Write English. With a ruleId it adds a new version of that rule. */
-function Writer({ ruleId, onSaved }) {
+function Writer({ ruleId, recorded, onSaved }) {
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const [question, setQuestion] = useState(null);
@@ -47,16 +48,17 @@ function Writer({ ruleId, onSaved }) {
         <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)}
           placeholder="Name, e.g. Small delays" aria-label="Rule name" />
       )}
+      <Examples recorded={recorded} chosen={text} onPick={setText} />
       <textarea required maxLength={2000} rows={3} value={text} onChange={(e) => setText(e.target.value)}
         aria-label="Rule in English"
         placeholder="Accept delays up to 3 days if the price is the same. Send anything above a 5% price increase for approval." />
       <div className="row">
         <button className="main" disabled={busy}>{busy ? "Converting…" : "Convert to a draft"}</button>
-        {busy && <span className="quiet" role="status">The first conversion can take up to a minute.</span>}
+        {busy && !recorded && <span className="quiet" role="status">The first conversion can take up to a minute.</span>}
       </div>
       {question && (
         <div className="note question" role="status">
-          <span><b>Please make it clearer. Nothing was saved.</b><br />{question}</span>
+          <span><b>Please make it clearer. Nothing was saved.</b><br />{question}{recorded && <small className="block">{recordedLabel(recorded)}</small>}</span>
         </div>
       )}
       <ErrorNote>{error}</ErrorNote>
@@ -64,7 +66,7 @@ function Writer({ ruleId, onSaved }) {
   );
 }
 
-function Rule({ versions, reload }) {
+function Rule({ versions, recorded, reload }) {
   const [editing, setEditing] = useState(false);
   // Show the active version and the newest one; the rest is history.
   const newest = versions.at(-1);
@@ -77,7 +79,7 @@ function Rule({ versions, reload }) {
         <button onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit"}</button>
       </div>
       {editing && (
-        <Writer ruleId={newest.rule_id} onSaved={() => { setEditing(false); reload(); }} />
+        <Writer ruleId={newest.rule_id} recorded={recorded} onSaved={() => { setEditing(false); reload(); }} />
       )}
       {shown.map((v) => <Version key={v.version} rule={v} reload={reload} />)}
       {history.length > 0 && (
@@ -102,7 +104,7 @@ function Version({ rule, reload }) {
         <div>
           <h3>What was written</h3>
           <p>{rule.source_text}</p>
-          {rule.llm_model && <p className="quiet">Converted by {rule.llm_provider} / {rule.llm_model}</p>}
+          {rule.llm_model && <p className="quiet">{rule.llm_provider === "recorded" ? `Recorded output from ${rule.llm_model}` : `Converted by ${rule.llm_provider} / ${rule.llm_model}`}</p>}
         </div>
         <div>
           <h3>What the rule really does</h3>

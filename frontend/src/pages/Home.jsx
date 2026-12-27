@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLoad } from "../api.js";
 import { RESULTS, RESULTS_LINK } from "../results.js";
-import { LineTable, Loaded } from "../ui.jsx";
+import { LineTable, Loaded, StartDemo } from "../ui.jsx";
 import Demo, { STEPS } from "./Demo.jsx";
 
 /** The introduction, or the guided demo once it was started in this tab. */
@@ -17,14 +17,12 @@ export default function Home({ overview }) {
     <Loaded state={sample}>
       {(data) => (data.demo_mode && started
         ? <Demo sample={data} overview={overview} onReset={sample.reload} onLeave={() => show(false)} />
-        : <Introduction sample={data} onStart={() => show(true)} />)}
+        : <Introduction sample={data} onStart={async () => { await sample.reload(); show(true); }} />)}
     </Loaded>
   );
 }
 
 function Introduction({ sample, onStart }) {
-  const start = () => (sample.demo_mode ? onStart()
-    : document.getElementById("demo").scrollIntoView({ behavior: "smooth" }));
   return (
     <>
       <section className="hero">
@@ -34,7 +32,10 @@ function Introduction({ sample, onStart }) {
             A manager writes a rule once in plain English, and OrderRelay checks every line of
             every supplier answer against it, sending anything unclear to a person.
           </p>
-          <button className="main big" onClick={start}>Run the demo</button>
+          {sample.demo_mode ? <StartDemo className="main big" onReady={onStart}>Run the demo</StartDemo> : (
+            <button className="main big" onClick={() =>
+              document.getElementById("demo").scrollIntoView({ behavior: "smooth" })}>Run the demo</button>
+          )}
           <p className="results">
             <a href={RESULTS_LINK}>Measured on a laptop</a>: {RESULTS.join(" · ")}
           </p>

@@ -1,3 +1,4 @@
+import { request, useAction } from "./api.js";
 import { OUTCOMES, changes, costWords, day, describe, money, number } from "./format.js";
 import { Code } from "./xml.jsx";
 
@@ -23,15 +24,69 @@ export function ErrorNote({ children, onRetry }) {
 
 /** Loading, error and empty states in one place; otherwise the content. */
 export function Loaded({ state, isEmpty, empty, children }) {
-  if (state.loading) return <p className="quiet" role="status">Loading…</p>;
+  const waking = state.waking && (
+    <div className="note question" role="status">
+      <span><b>The demo server is waking up.</b><br />It sleeps when nobody uses it. This can take a minute or two, and the page continues by itself.</span>
+    </div>
+  );
+  if (state.loading) return waking || <p className="quiet" role="status">Loading…</p>;
   if (!state.data) return <ErrorNote onRetry={state.reload}>{state.error}</ErrorNote>;
   return (
     <>
+      {waking}
       {state.error && (
         <ErrorNote onRetry={state.reload}>{state.error} Showing older data.</ErrorNote>
       )}
       {isEmpty?.(state.data) ? <p className="empty">{empty}</p> : children(state.data)}
     </>
+  );
+}
+
+/** Starts the shared demo from clean data, after a warning if someone else
+    used it in the last minutes. */
+export function StartDemo({ children, className, onReady }) {
+  const { busy, error, inUse, run, clear } = useAction();
+  const start = (force) => run(async () => {
+    await request("/demo/reset", { force });
+    await onReady();
+  });
+  return (
+    <>
+      <button className={className} disabled={busy} onClick={() => start(false)}>
+        {busy ? "Preparing…" : children}
+      </button>
+      {inUse ? (
+        <div className="note question ask" role="alert">
+          <span>{error}</span>
+          <span className="row">
+            <button disabled={busy} onClick={clear}>Leave it</button>
+            <button className="main" disabled={busy} onClick={() => start(true)}>Start anyway</button>
+          </span>
+        </div>
+      ) : <ErrorNote>{error}</ErrorNote>}
+    </>
+  );
+}
+
+export const recordedLabel = (recorded) =>
+  `Recorded output from ${recorded.model}, ${day(recorded.recorded_at.slice(0, 10))}`;
+
+/** Shown where there is no language model: the texts that can be replayed. */
+export function Examples({ recorded, chosen, onPick }) {
+  if (!recorded) return null;
+  return (
+    <div className="examples">
+      <p><span className="tag">{recordedLabel(recorded)}</span></p>
+      <p className="quiet">
+        This server has no language model. These example rules replay what the model really answered.
+        For any other text, live conversion runs only in the local version.
+      </p>
+      <div className="row">
+        {recorded.examples.map((text) => (
+          <button key={text} type="button" aria-pressed={text === chosen} onClick={() => onPick(text)}>{text}</button>
+        ))}
+      </div>
+    </div>
   );
 }
 

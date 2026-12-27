@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { request, sendXml, useAction, useLoad, useName } from "../api.js";
 import { orderName, time } from "../format.js";
-import { ChangeOrder, Cost, Differences, ErrorNote, LineTable, Loaded, Result } from "../ui.jsx";
+import { ChangeOrder, Cost, Differences, ErrorNote, Examples, LineTable, Loaded, Result, StartDemo, recordedLabel } from "../ui.jsx";
 import { Xml } from "../xml.jsx";
 import { DryRun } from "./Rules.jsx";
 
@@ -36,14 +36,26 @@ function Steps({ sample, po, rules, reload, onReset, onLeave, problem }) {
   const reached = done.includes(false) ? done.indexOf(false) : STEPS.length - 1;
   const [chosen, setStep] = useState(reached);
   const step = Math.min(chosen, reached);
-  const reset = useAction();
+  // Another visitor, or a restart of the server, can clear the shared demo.
+  const [cleared, setCleared] = useState(false);
+  const before = useRef(null);
+  useEffect(() => {
+    if (before.current && !latest) {
+      setStep(0);
+      setCleared(before.current !== "mine");
+      onReset();
+    }
+    if (latest) setCleared(false);
+    before.current = latest ? "seen" : null;
+  }, [latest?.id]);
 
-  const startAgain = () => reset.run(async () => {
-    await request("/demo/reset", {});
+  const startAgain = async () => {
+    before.current = before.current && "mine";
     await reload();
     onReset();
     setStep(0);
-  });
+    setCleared(false);
+  };
   const props = { sample, po, rule, ruleId: newest?.rule_id, latest, reload, done: done[step] };
   const Panel = [Message, Rule, Test, Activate, Results, Audit][step];
   return (
@@ -52,7 +64,7 @@ function Steps({ sample, po, rules, reload, onReset, onLeave, problem }) {
         <h1>Demo: step {step + 1} of {STEPS.length}</h1>
         <div className="row">
           <button onClick={onLeave}>Introduction</button>
-          <button disabled={reset.busy} onClick={startAgain}>Reset demo</button>
+          <StartDemo onReady={startAgain}>Reset demo</StartDemo>
         </div>
       </div>
       <ol className="progress" style={{ "--done": `${(step / (STEPS.length - 1)) * 100}%` }}>
@@ -65,7 +77,8 @@ function Steps({ sample, po, rules, reload, onReset, onLeave, problem }) {
           </li>
         ))}
       </ol>
-      <ErrorNote>{reset.error ?? problem}</ErrorNote>
+      <ErrorNote>{problem}</ErrorNote>
+      {cleared && <p className="note question" role="status">Someone else started this shared demo again, or the server restarted. So it is back at the first step.</p>}
       <div className="panel step">
         <Panel key={step} {...props} />
         <div className="row between nav">
@@ -76,6 +89,7 @@ function Steps({ sample, po, rules, reload, onReset, onLeave, problem }) {
           {step === STEPS.length - 1 && <a className="button" href="#orders">Open the purchase order</a>}
         </div>
       </div>
+      <p className="quiet">All data here is made up. Every visitor shares this demo, so do not type anything private.</p>
     </>
   );
 }
@@ -121,19 +135,21 @@ function Rule({ sample, rule, ruleId, reload }) {
     <>
       <h2>Write a rule in plain English</h2>
       <p>A language model turns it into a strict rule once. It never sees the suppliers' messages.</p>
+      <Examples recorded={sample.recorded} chosen={english} onPick={setEnglish} />
       <textarea rows={3} maxLength={2000} value={english} aria-label="Rule in English"
         onChange={(e) => setEnglish(e.target.value)} />
       <div className="row">
         <button className={rule ? undefined : "main"} disabled={busy || !english.trim()} onClick={convert}>
           {busy ? "Converting…" : rule ? "Convert again" : "Convert to a rule"}
         </button>
-        {busy && <span className="quiet" role="status">The first conversion can take up to a minute.</span>}
+        {busy && !sample.recorded && <span className="quiet" role="status">The first conversion can take up to a minute.</span>}
       </div>
-      {question && <div className="note question" role="status"><span><b>The model asks. Nothing was saved.</b><br />{question}</span></div>}
+      {question && <div className="note question" role="status"><span><b>The model asks. Nothing was saved.</b><br />{question}{sample.recorded && <small className="block">{recordedLabel(sample.recorded)}</small>}</span></div>}
       <ErrorNote>{error}</ErrorNote>
       {rule && !busy && (
         <>
           <h3>What the rule really does (version {rule.version})</h3>
+          {sample.recorded && <p><span className="tag">{recordedLabel(sample.recorded)}</span></p>}
           <ul>{rule.plain_english.map((line) => <li key={line}>{line}</li>)}</ul>
           <p className="quiet">Code writes this summary from the rule itself, so you can spot a misunderstanding.</p>
           <details><summary>Show the rule as JSON</summary><pre>{JSON.stringify(rule.definition, null, 2)}</pre></details>
