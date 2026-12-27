@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<n1:B2BPurchaseOrderAcknowledgment xmlns:n1="urn:orderrelay:sample">
+  <n1:OrderNumber>PO-7001</n1:OrderNumber>
+  <n1:SupplierOrderNumber>SO-88120</n1:SupplierOrderNumber>
+  <n1:OrderDate>2027-01-04T09:30:00Z</n1:OrderDate>
+  <n1:AcknowledgmentCode>CHANGE</n1:AcknowledgmentCode>
+  <n1:AcknowledgmentReason>Changes on three lines</n1:AcknowledgmentReason>
+  <n1:Lines>
+    <n1:LineNumber>1</n1:LineNumber>
+    <n1:SupplierItemNumber>NW-LT14</n1:SupplierItemNumber>
+    <n1:CustomerItemNumber>LAPTOP-14</n1:CustomerItemNumber>
+    <n1:OrderQuantity>100</n1:OrderQuantity>
+    <n1:UnitOfMeasureCode>EA</n1:UnitOfMeasureCode>
+    <n1:UnitPriceAmount>50000.00</n1:UnitPriceAmount>
+    <n1:Acknowledgments>
+      <n1:AcknowledgmentCode>LINECHANGE</n1:AcknowledgmentCode>
+      <n1:AcknowledgmentReason>Carrier delay</n1:AcknowledgmentReason>
+      <n1:PromisedDeliveryDate>2027-02-03T00:00:00Z</n1:PromisedDeliveryDate>
+    </n1:Acknowledgments>
+  </n1:Lines>
+  <n1:Lines>
+    <n1:LineNumber>2</n1:LineNumber>
+    <n1:SupplierItemNumber>NW-DK02</n1:SupplierItemNumber>
+    <n1:CustomerItemNumber>DOCK-USBC</n1:CustomerItemNumber>
+    <n1:OrderQuantity>100</n1:OrderQuantity>
+    <n1:UnitOfMeasureCode>EA</n1:UnitOfMeasureCode>
+    <n1:UnitPriceAmount>8000.00</n1:UnitPriceAmount>
+    <n1:Acknowledgments>
+      <n1:AcknowledgmentCode>PRICECHANGE</n1:AcknowledgmentCode>
+      <n1:AcknowledgmentReason>Component cost increase</n1:AcknowledgmentReason>
+      <n1:UnitPriceAmount>8560.00</n1:UnitPriceAmount>
+    </n1:Acknowledgments>
+  </n1:Lines>
+  <n1:Lines>
+    <n1:LineNumber>3</n1:LineNumber>
+    <n1:SupplierItemNumber>NW-MN27</n1:SupplierItemNumber>
+    <n1:CustomerItemNumber>MONITOR-27</n1:CustomerItemNumber>
+    <n1:OrderQuantity>50</n1:OrderQuantity>
+    <n1:UnitOfMeasureCode>EA</n1:UnitOfMeasureCode>
+    <n1:UnitPriceAmount>18000.00</n1:UnitPriceAmount>
+    <n1:Acknowledgments>
+      <n1:AcknowledgmentCode>QUANTITYCHANGE</n1:AcknowledgmentCode>
+      <n1:AcknowledgmentReason>Limited stock</n1:AcknowledgmentReason>
+      <n1:OrderQuantity>30</n1:OrderQuantity>
+    </n1:Acknowledgments>
+    <n1:Acknowledgments>
+      <n1:AcknowledgmentCode>RESCHEDULE</n1:AcknowledgmentCode>
+      <n1:AcknowledgmentReason>Next production run</n1:AcknowledgmentReason>
+      <n1:PromisedDeliveryDate>2027-02-15T00:00:00Z</n1:PromisedDeliveryDate>
+    </n1:Acknowledgments>
+  </n1:Lines>
+</n1:B2BPurchaseOrderAcknowledgment>
