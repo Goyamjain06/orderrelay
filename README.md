@@ -1,117 +1,218 @@
 # OrderRelay
 
-Checks supplier replies against orders using rules a manager has approved.
+Checks supplier replies against orders, using rules that a manager writes in English.
 
-**Status:** Day 4 of 5. A manager can write a rule in English, check it, dry run it, approve it and activate it through the API. The dashboard comes on Day 5.
+## The problem
 
-## Run it
+A company orders 100 laptops. The supplier replies: 80 available, 3 days late, ₹500 more per unit. Should someone accept that? Checking thousands of such replies by hand is slow.
 
-You need Docker.
+With OrderRelay, a manager writes a rule once:
+
+> Accept delays up to 3 days if the price is the same. Send anything above a 5% price increase for approval.
+
+A language model converts it to JSON **one time**. The manager checks it, tests it on old replies and approves it. After that, plain Python decides every reply. When in doubt, a person decides.
+
+## How it works
+
+```mermaid
+flowchart LR
+    S[Supplier systems] -->|POST /replies| API[FastAPI]
+    M[Manager] --> UI[React dashboard]
+    UI --> API
+    API -->|English rule, once| LLM[Ollama or AWS Bedrock]
+    API -->|commit, then answer| DB[(PostgreSQL)]
+    W[Worker x N] -->|claim a reply, save its decision| DB
+```
+
+1. **Receive.** A reply is committed to Postgres before the API says "accepted". A repeated `message_id` changes nothing.
+2. **Compare.** Quantity, unit price, delivery date and item, using exact decimals.
+3. **Decide.** Active rules give `auto_accept`, `reject` or `human_approval`.
+4. **Record.** The decision, its audit row and the new status are saved in one transaction.
+5. **Retry.** At most 3 attempts, then the reply goes to a failed list with a retry button.
+
+Postgres is also the queue. There is no Kafka, Redis or Celery.
+
+## Screenshots
+
+All data shown is fake.
+
+**Rules:** the English text, what the JSON really does, and a dry run on stored replies.
+
+![A rule with its plain English summary and dry run](docs/screenshots/rules.png)
+
+**Approval queue:** order and reply side by side.
+
+![Approval queue with differences highlighted](docs/screenshots/queue.png)
+
+**Audit log:** which rule and version decided each reply.
+
+![Audit log](docs/screenshots/audit.png)
+
+More: [overview](docs/screenshots/overview.png), [failed replies](docs/screenshots/failed.png).
+
+## Quick start
+
+You need Docker. To write new rules in English you also need [Ollama](https://ollama.com).
 
 ```bash
+git clone https://github.com/Goyamjain06/orderrelay.git
+cd orderrelay
 cp .env.example .env      # then change the password
-docker compose up -d --build --wait db api worker
+docker compose up -d --build --wait db api worker web
 docker compose run --rm api python -m app.fake_data --count 1000 --seed 42
 ```
 
-API docs: http://localhost:8000/docs
+Open the dashboard at **http://localhost:3000**. The API docs are at http://localhost:8000/docs.
 
-Send a reply (run it twice: the second one is reported as a duplicate):
+No rule is active at first, so all 1,000 replies wait for a person. To see automatic decisions:
 
-```bash
-curl -X POST http://localhost:8000/replies \
-  -H 'Content-Type: application/json' \
-  -d '{"message_id": "MSG-1", "order_id": "ORD-42-000001", "item": "laptop",
-       "quantity": 80, "unit_price": "50500.00", "delivery_date": "2026-01-04"}'
-```
-
-If a `message_id` arrives again with different content, the first message is kept and the response lists the fields that differ.
-
-Send money as a string. JSON floats are refused, because floats cannot hold every price exactly.
-
-## Watch the worker
+1. Open **Rules**. "Exact match" is ready as a draft. Click **Dry run**, type your name, then **Approve** and **Activate**.
+2. Load new replies. A rule affects only replies decided after it was activated.
 
 ```bash
-docker compose logs -f worker                     # live decisions
-docker compose up -d --scale worker=2 worker      # run two workers
-curl http://localhost:8000/failed-replies         # replies that failed 3 times
-curl -X POST http://localhost:8000/failed-replies/1/retry   # retry one, by its id
+docker compose run --rm api python -m app.fake_data --count 1000 --seed 7
 ```
 
-A reply gets at most 3 attempts, waiting 5 and then 30 seconds in between. After that it is marked `failed` until someone retries it.
-
-## Rules
-
-A rule is JSON with one or more clauses. "Accept delays up to 3 days if the price is the same" becomes:
-
-```json
-{"clauses": [{
-  "id": "accept_short_delay_same_price",
-  "outcome": "auto_accept",
-  "conditions": [
-    {"field": "days_late", "operator": "lte", "value": 3},
-    {"field": "price_increase_percent", "operator": "eq", "value": "0"}
-  ]
-}]}
-```
-
-- All conditions in a clause must match.
-- Each field works in one direction: `days_late` never matches an early delivery, not even `eq 0`.
-- An `auto_accept` clause must have a condition on every field that differs. Two clauses cannot combine to accept.
-- A human decides when nothing matches, matching clauses disagree, or the order is unknown.
-- A wrong item also goes to a human, unless a reject clause says `item_matches` is `false`.
-
-The schema is in `backend/app/rules.py` and the engine in `backend/app/decide.py`.
-
-## English to rule
-
-The LLM is used once, to turn English into JSON. The worker never uses it.
-
-It runs on your machine through [Ollama](https://ollama.com) by default:
+To write your own rules, get the model first:
 
 ```bash
 ollama pull qwen3:8b
 ```
 
-```bash
-# 1. Convert. Returns a draft, or a question if the text is unclear.
-curl -X POST http://localhost:8000/rules -H 'Content-Type: application/json' \
-  -d '{"name": "Small delays", "text": "Accept delays up to 3 days if the price is the same."}'
-
-# 2. Dry run on stored replies (use the rule_id and version from step 1).
-curl -X POST http://localhost:8000/rules/2/versions/1/dry-run
-
-# 3. Approve, then activate.
-curl -X POST http://localhost:8000/rules/2/versions/1/approve \
-  -H 'Content-Type: application/json' -d '{"approved_by": "Your name"}'
-curl -X POST http://localhost:8000/rules/2/versions/1/activate
-```
-
-- Edit a rule with `POST /rules/2/versions` and new text. This adds a version that starts as a draft.
-- Check `plain_english` in the answer before approving. Code writes it from the JSON, so it shows what the rule really does.
-- If the active rules change after a dry run, the dry run is stale: do it again, then approve again.
-- A dry run writes no decisions. It uses the newest 1,000 replies (`?limit=` up to 10,000).
-- Rule 1, "Exact match", is installed as a draft and needs the same steps.
-
-To try a sentence without saving anything:
+Useful commands:
 
 ```bash
-docker compose run --rm api python -m app.convert "Reject anything over 20 days late"
+docker compose run --rm --build tests                   # all tests, on real Postgres
+docker compose up -d --scale worker=2 worker            # two workers
+docker compose logs -f worker                           # live decisions
+docker compose run --rm api python -m app.convert "Reject anything over 20 days late"   # try a rule, save nothing
 ```
 
-Settings are in `.env.example`: `LLM_PROVIDER`, `OLLAMA_MODEL`, `LLM_TIMEOUT_SECONDS`. AWS Bedrock is the second provider. It was tested only with a mocked client, **never against real AWS**.
+Settings are explained in [.env.example](.env.example).
 
-`benchmarks/english_rules.json` holds 30 rules for measuring accuracy on Day 5. No model has been run on them yet.
+## Measured results
 
-## Test it
+Every number here comes from the raw files in [benchmarks/results](benchmarks/results).
 
-```bash
-docker compose run --rm --build tests
-```
+**Machine:** Apple M4 with 16 GB of memory, macOS 15.5, Docker 29.6.1 with 10 CPUs and 7.75 GiB of memory. **All benchmarks ran on battery power.** The client, API, workers and Postgres shared this one laptop.
 
-Tests use a fake LLM, so they need no model. They have their own database, `orderrelay_test`.
+### Speed: 10,000 replies
 
-## Known limits
+Receiving and processing were **measured separately**: the workers were stopped while the API received, and the API was idle while the workers decided. So these are not end-to-end times. Three rules were active and no language model was loaded. Processing is the median of 3 runs for each number of workers. Receiving is the median of all 6 runs.
 
-- There is no login. `approved_by` and `reviewer` are just typed names.
-- A hard crash does not count as one of a message's 3 attempts, so a message that always crashes the worker would keep being retried.
+| | Median time | Replies per second |
+|---|---|---|
+| API receives and stores (20 connections) | 9.085 s | 1,101 |
+| 1 worker decides | 11.378 s | 879 |
+| 2 workers decide | 6.433 s | 1,554 |
+
+`python3 benchmarks/run.py speed`
+
+### Duplicates
+
+All 10,000 messages were sent again: **0 extra replies and 0 extra decisions** (target 0).
+
+### Crash test
+
+The API and two workers were killed with `kill -9` again and again while a client sent 10,000 replies.
+
+| | Result | Target |
+|---|---|---|
+| Acknowledged messages | 10,000 | |
+| Acknowledged but lost | **0** | 0 |
+| Decided twice | **0** | 0 |
+
+There were 18 kills: 9 of the API and 9 of a worker. **17 of the 18 happened mid-run.** The last worker kill came after all replies were stored and decided. The client saw 1,941 failed requests, and 54 messages were acknowledged only after being sent again.
+
+`python3 benchmarks/run.py crash`
+
+### English to JSON: 30 rules
+
+Each model converted each rule once, at temperature 0.
+
+| Model | Correct | Median time per rule |
+|---|---|---|
+| `qwen3:8b` (default) | **25 of 30** | 3.08 s |
+| `qwen3:4b` | 17 of 30 | 2.89 s |
+
+`python3 benchmarks/run.py rules --model qwen3:8b`
+
+**How to read this:** an AI assistant wrote [the 30 rules and their expected answers](benchmarks/english_rules.json), and I reviewed them. The same assistant wrote the prompt. The rules were committed before the prompt was written, no model was run on them before this test, and nothing was changed after seeing the results. A conversion is correct if it makes the same decisions as the expected JSON on test replies around every limit.
+
+<details>
+<summary><b>All 5 failures of qwen3:8b</b></summary>
+
+| # | Rule | Expected | Got |
+|---|---|---|---|
+| 7 | Reject when less than half of the ordered units are available. | reject if **more than** 50% short | reject if **at least** 50% short |
+| 9 | Approve automatically if the order comes early, by up to one week. | accept up to 7 days early | asked how many days are allowed |
+| 10 | Send it to me if the unit price rises by more than ₹1,000. | send to a **human** | **reject** |
+| 11 | Accept a price drop of any size. | accept if the price is lower | also accepts an unchanged price |
+| 18 | Accept when the delivery date moves by no more than 2 days in either direction. | two clauses: 2 days late, or 2 days early | one clause that needs both, so only on-time replies match |
+
+</details>
+
+<details>
+<summary><b>All 13 failures of qwen3:4b</b></summary>
+
+It asked an unnecessary question for 8 clear rules:
+
+| # | Rule |
+|---|---|
+| 1 | Accept deliveries up to 5 days late if the price and quantity are unchanged. |
+| 6 | Accept if at least 95% of the quantity is available. |
+| 7 | Reject when less than half of the ordered units are available. |
+| 9 | Approve automatically if the order comes early, by up to one week. |
+| 11 | Accept a price drop of any size. |
+| 16 | Any shortage in quantity needs my approval. |
+| 18 | Accept when the delivery date moves by no more than 2 days in either direction. |
+| 24 | 3 din tak ki deri chalegi, accept kar do. 10 din se zyada late ho to reject karo. |
+
+It made a wrong rule for 5:
+
+| # | Rule | Expected | Got |
+|---|---|---|---|
+| 4 | Price increases under 2% are fine, accept them. | less than 2% | up to and including 2% |
+| 12 | Accept if it is up to 2 days late and up to 1% more expensive. Both limits apply together. | one clause with both limits | two separate clauses |
+| 20 | Cheaper or same price: accept. More than 3 percent costlier: reject. | accept if cheaper or the same | accept only if the same |
+| 23 | Accept deliveries less than a week late when the price is no more than ₹100 higher per unit. | one clause with both limits | two separate clauses |
+| 29 | Accept up to 4 days late for orders above ₹5 lakh. | ask, because rules cannot see the order total | accept up to 4 days late, ignoring the ₹5 lakh |
+
+</details>
+
+Some mistakes are easy to miss, such as "more than" becoming "at least". That is why every rule is shown back in plain English, dry run and approved by a person before it can decide anything.
+
+## Design decisions
+
+- **The model is used once per rule, never per reply.** The worker does not even load the model code.
+- **The model fills in a strict form.** Only fixed fields and operators are allowed, and there is no `eval`. An invalid answer gets one retry, then an error. Nothing invalid is saved.
+- **Code writes the plain English summary from the JSON.** The model does not describe its own work.
+- **A rule accepts only if one clause covers every difference.** A rule about delay and price cannot accept a reply that is also short on quantity.
+- **Doubt goes to a person:** no matching rule, rules that disagree, an unknown order, or a different item (unless a rule rejects that explicitly).
+- **Fields work in one direction.** "Up to 3 days late" never matches an early delivery.
+- **The dry run uses the worker's own decision code**, together with all other active rules. If the active rules change afterwards, the dry run is stale and must be repeated.
+- **`FOR UPDATE SKIP LOCKED` lets workers share the queue.** The row lock is the claim, so there is no "processing" status to clean up after a crash.
+- **History is never edited.** Rules are versioned, and a human review is stored next to the original decision.
+
+## Limitations
+
+- **All data is synthetic.** It has not been tested with real orders or suppliers.
+- **There is no login.** Approver and reviewer names are just typed. Do not put this on the internet.
+- **AWS Bedrock is not tested on real AWS**, only with a mocked client. Ollama is the tested provider.
+- **The model makes mistakes**, as shown above.
+- **A hard crash does not count as an attempt.** A message that always crashes the worker would be retried for ever.
+- Rules can only use the delivery date, unit price, quantity and item. They cannot use the order total, the supplier or a percentage of extra units.
+- A human decision is recorded, but no answer is sent to the supplier.
+
+## Project layout
+
+| Path | What is there |
+|---|---|
+| `backend/app/worker.py` | claims, decides and retries replies |
+| `backend/app/decide.py` | the rule engine, a pure function |
+| `backend/app/rules.py` | the strict rule format |
+| `backend/app/convert.py`, `llm.py` | English to JSON, and the two model providers |
+| `backend/app/rules_api.py`, `dry_run.py` | draft, dry run, approve, activate, deactivate |
+| `frontend/` | the React dashboard |
+| `benchmarks/` | benchmark scripts, the 30 rules and raw results |
+| `docs/demo-script.md` | a 2-minute demo script |
