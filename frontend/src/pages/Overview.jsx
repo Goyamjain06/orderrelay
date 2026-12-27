@@ -1,0 +1,52 @@
+import { OUTCOMES, number } from "../format.js";
+import { Loaded, Outcome } from "../ui.jsx";
+
+export default function Overview({ overview }) {
+  return (
+    <Loaded state={overview}>
+      {(data) => {
+        const total = Object.values(data.outcomes).reduce((a, b) => a + b, 0);
+        return (
+          <>
+            <section className="panel">
+              <h2>{number(total)} replies decided</h2>
+              {total === 0 ? (
+                <p className="empty">No replies have been decided yet.</p>
+              ) : (
+                <div className="bar" aria-hidden="true">
+                  {Object.keys(OUTCOMES).map((name) => data.outcomes[name] > 0 && (
+                    <span key={name} className={name} style={{ flexGrow: data.outcomes[name] }}
+                      title={`${OUTCOMES[name].label}: ${number(data.outcomes[name])}`} />
+                  ))}
+                </div>
+              )}
+              <div className="tiles">
+                {Object.keys(OUTCOMES).map((name) => (
+                  <div key={name} className="tile">
+                    <Outcome value={name} />
+                    <b>{number(data.outcomes[name])}</b>
+                    <small>{total ? `${((data.outcomes[name] / total) * 100).toFixed(1)}%` : "–"}</small>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="tiles">
+              <a className="tile panel" href="#queue">
+                Waiting for your review<b>{number(data.waiting_for_review)}</b>
+                <small>Open the queue</small>
+              </a>
+              <div className="tile panel">
+                Waiting for the worker<b>{number(data.pending)}</b>
+                <small>Received, not decided yet</small>
+              </div>
+              <a className="tile panel" href="#failed">
+                Failed<b>{number(data.failed)}</b>
+                <small>Stopped after 3 attempts</small>
+              </a>
+            </section>
+          </>
+        );
+      }}
+    </Loaded>
+  );
+}
