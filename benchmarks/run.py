@@ -2,6 +2,7 @@
 
     python3 benchmarks/run.py speed        # benchmark 1 and 2
     python3 benchmarks/run.py crash        # benchmark 3
+    python3 benchmarks/run.py rules --model qwen3:8b        # benchmark 4
 
 Needs Docker and a .env file, and only the Python standard library. It uses the
 Compose project "orderrelay_bench" with its own database, which is deleted
@@ -27,7 +28,7 @@ RESULTS = ROOT / "benchmarks" / "results"
 COMPOSE = ["docker", "compose", "-p", "orderrelay_bench",
            "-f", "docker-compose.yml", "-f", "benchmarks/compose.yml"]
 SEED = 42
-TIME_LIMIT = {"speed": 900, "crash": 300}  # seconds; normal runs need far less
+TIME_LIMIT = {"speed": 900, "crash": 300, "rules": 1200}  # seconds; normal runs need far less
 
 # The rules that are active in every run. "Exact match" is also activated.
 RULES = {
@@ -330,11 +331,41 @@ def crash(count: int) -> None:
     print(json.dumps({k: v for k, v in result.items() if k != "kill_log"}, indent=2))
 
 
+def rules(model: str) -> None:
+    """Benchmark 4: convert the 30 English rules once, with one model loaded."""
+    unload_models()
+    step(f"loading {model}")
+    # Loaded before the timing starts, with the same context size the app uses.
+    run("curl", "-sSf", "http://localhost:11434/api/generate", "-d",
+        json.dumps({"model": model, "options": {"num_ctx": 8192}}))
+    seen = set()
+    command = [*COMPOSE, "run", "--rm", "-T", "--no-deps", "-e", "PYTHONPATH=/srv",
+               "-e", "LLM_PROVIDER=ollama", "-e", f"OLLAMA_MODEL={model}",
+               "-v", f"{ROOT}/benchmarks:/benchmarks:ro", "api",
+               "python", "/benchmarks/evaluate_rules.py"]
+    output = tempfile.TemporaryFile("w+")
+    evaluation = subprocess.Popen(command, cwd=ROOT, text=True, stdout=output)
+    step(f"{model} is converting the 30 rules")
+    while evaluation.poll() is None:
+        # Another program could load a model and make the times unfair.
+        seen |= {line.split()[0] for line in run("ollama", "ps").splitlines()[1:]}
+        time.sleep(1)
+    if evaluation.returncode:
+        sys.exit("The evaluation failed")
+    output.seek(0)
+    result = json.loads(output.read())
+    save(f"4_rules_{model.replace(':', '-')}", {
+        "models_loaded_during_run": sorted(seen),
+        "ollama": run("ollama", "--version"), **result})
+    print(json.dumps({k: v for k, v in result.items() if k != "results"}, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("benchmark", choices=["speed", "crash"])
+    parser.add_argument("benchmark", choices=["speed", "crash", "rules"])
     parser.add_argument("--count", type=int, default=10_000)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--model", default="qwen3:8b", help="for rules")
     parser.add_argument("--time-limit", type=float, help="seconds")
     args = parser.parse_args()
 
@@ -347,8 +378,10 @@ def main() -> None:
     try:
         if args.benchmark == "speed":
             speed(args.count, args.repeats)
-        else:
+        elif args.benchmark == "crash":
             crash(args.count)
+        else:
+            rules(args.model)
     finally:
         clean_up()
 
