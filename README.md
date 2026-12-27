@@ -2,6 +2,10 @@
 
 Checks supplier replies against orders, using rules that a manager writes in English.
 
+**[Try the live demo](https://orderrelay-demo.onrender.com)**. It sleeps when nobody uses it, so the first load can take a minute or more.
+
+![The dry run: 426 of 1,000 synthetic past replies would no longer need a person](docs/screenshots/desktop/05-step3-dry-run.png)
+
 ## The problem
 
 A company orders 100 laptops. The supplier replies: 80 available, 3 days late, ₹500 more per unit. Should someone accept that? Checking thousands of such replies by hand is slow.
@@ -13,8 +17,6 @@ With OrderRelay, a manager writes a rule once:
 A language model converts it to JSON **one time**. The manager checks it, tests it on old replies and approves it. After that, plain Python decides every reply. When in doubt, a person decides.
 
 It reads simple JSON replies, and purchase order acknowledgments in XML where every line gets its own decision.
-
-![The home page: a question, the changed purchase order and the guided demo](docs/screenshots/home.png)
 
 ## Where this fits
 
@@ -110,6 +112,10 @@ Postgres is also the queue. There is no Kafka, Redis or Celery.
 
 All data shown is fake.
 
+**Home page:** what the supplier changed, and the guided demo.
+
+![The home page: a question, the changed purchase order and the guided demo](docs/screenshots/home.png)
+
 **Rules:** the English text, what the JSON really does, and a dry run on stored replies.
 
 ![A rule with its plain English summary and dry run](docs/screenshots/rules.png)
@@ -141,11 +147,11 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build --
 
 Open **http://localhost:3001** and click **Run the demo**. Six steps on one page lead from the supplier's XML to the change order preview.
 
-The dry run in step 3 uses 1,000 past replies, labelled "synthetic history". They come from the fake data generator with the fixed seed 42 and are not tuned to the rule. They are stored as already handled by a "Synthetic reviewer", so they stay out of the approval queue. The counts on the page come from the real dry run.
+The dry run in step 3 uses 1,000 past replies, labelled "synthetic history". They come from the fake data generator with the fixed seed 42 and are not tuned to the rule. They are stored as already handled by a "Synthetic reviewer", so they stay out of the approval queue. The counts on the page come from the real dry run: of the 426 accepted replies, 300 match their order exactly and 126 have a change that the rule allows.
 
 The demo has its own database. **Reset demo** brings the sample data back. It exists only in demo mode, and demo mode refuses to start on a database whose name does not end in `_demo`. The demo also resets whenever it starts. If someone else used it in the last 5 minutes, it warns before resetting.
 
-A [free hosted version](docs/deploy-render.md) is prepared but not deployed. It runs Postgres, the API and the worker in one container and loses its data at every restart. **That is for a throwaway demo and is not a production setup.** Everywhere else, including the benchmarks, Postgres is a separate service. It has no language model: it replays real `qwen3:8b` answers for five example rules, labelled as recorded, and says so for any other text.
+The [live demo](https://orderrelay-demo.onrender.com) runs on Render's free plan ([how it is hosted](docs/deploy-render.md)). It runs Postgres, the API and the worker in one container and loses its data at every restart. **That is for a throwaway demo and is not a production setup.** Everywhere else, including the benchmarks, Postgres is a separate service. It has no language model: it replays real `qwen3:8b` answers for five example rules, labelled as recorded, and says so for any other text.
 
 ## Run the real app
 
