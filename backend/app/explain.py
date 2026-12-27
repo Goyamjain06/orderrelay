@@ -14,8 +14,8 @@ OUTCOMES = {
 
 # field -> (subject, amount, direction, wording for "no change", other direction)
 WORDING = {
-    "days_late": ("delivery is", "{} day(s)", "late", "on time", "early"),
-    "days_early": ("delivery is", "{} day(s)", "early", "on time", "late"),
+    "days_late": ("delivery is", "{} day", "late", "on time", "early"),
+    "days_early": ("delivery is", "{} day", "early", "on time", "late"),
     "price_increase_percent":
         ("unit price is", "{}%", "higher", "the same", "lower"),
     "price_decrease_percent":
@@ -25,9 +25,9 @@ WORDING = {
     "price_decrease_amount":
         ("unit price is", "₹{}", "lower", "the same", "higher"),
     "units_short":
-        ("quantity is", "{} unit(s)", "short", "as ordered", "more than ordered"),
+        ("quantity is", "{} unit", "short", "as ordered", "more than ordered"),
     "units_extra":
-        ("quantity is", "{} unit(s)", "more than ordered", "as ordered", "short"),
+        ("quantity is", "{} unit", "more than ordered", "as ordered", "short"),
     "units_short_percent":
         ("quantity is", "{}%", "short", "as ordered", "more than ordered"),
 }
@@ -52,7 +52,10 @@ def _condition(condition) -> str:
     # "f" keeps a Decimal readable (never 1E-7), but would turn 3 into 3.000000.
     value = condition.value
     number = str(value) if isinstance(value, int) else format(value, "f")
-    limit = f"{amount.format(number)} {direction}"
+    amount = amount.format(number)
+    if isinstance(value, int) and value != 1:
+        amount += "s"  # 3 days, 20 units
+    limit = f"{amount} {direction}"
     zero = value == 0
     phrase = {
         "eq": f"exactly {same}" if zero else f"exactly {limit}",

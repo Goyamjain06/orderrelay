@@ -229,14 +229,28 @@ def _show_line(row, clauses) -> dict[str, Any]:
     }
 
 
+@router.get("/acknowledgments/{ack_id}")
+def get_acknowledgment(ack_id: Annotated[int, Path(ge=1, le=INT8_MAX)]):
+    """The message as text, for display. The exact bytes are at .../raw."""
+    xml = _raw_xml(ack_id)
+    try:
+        return {"xml": xml.decode("utf-8")}
+    except UnicodeDecodeError:
+        return {"xml": "This message is not UTF-8 text. Download the raw version instead."}
+
+
 @router.get("/acknowledgments/{ack_id}/raw")
 def raw_acknowledgment(ack_id: Annotated[int, Path(ge=1, le=INT8_MAX)]):
     """The exact bytes received, as plain text so a browser never runs them."""
+    return Response(_raw_xml(ack_id), media_type="text/plain",
+                    headers={"X-Content-Type-Options": "nosniff"})
+
+
+def _raw_xml(ack_id: int) -> bytes:
     with engine.connect() as conn:
         xml = conn.execute(
             text("SELECT raw_xml FROM ack_messages WHERE id = :id"), {"id": ack_id}
         ).scalar_one_or_none()
     if xml is None:
         raise HTTPException(404, f"Acknowledgment {ack_id} not found")
-    return Response(bytes(xml), media_type="text/plain",
-                    headers={"X-Content-Type-Options": "nosniff"})
+    return bytes(xml)

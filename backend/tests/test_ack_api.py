@@ -187,6 +187,7 @@ def test_raw_message_is_kept_exactly(client, po):
     raw = client.get(f"/acknowledgments/{ack_id}/raw")
     assert raw.content == SAMPLE_XML
     assert raw.headers["content-type"].startswith("text/plain")
+    assert client.get(f"/acknowledgments/{ack_id}").json()["xml"] == SAMPLE_XML.decode()
     assert client.get("/acknowledgments/999/raw").status_code == 404
 
 
