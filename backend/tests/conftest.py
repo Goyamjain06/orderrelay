@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -70,3 +71,33 @@ def start_worker(tmp_path):
     for worker in workers:
         if worker.process.poll() is None:
             worker.kill_9()
+
+
+@pytest.fixture
+def activate_rule():
+    """Activate a rule and return its ID. Give rule_id to add a new version.
+
+    Day 4 builds the real approval flow. Until then this fills in the approval
+    and dry run columns that the database insists on.
+    """
+
+    def activate(definition, rule_id=None):
+        with engine.begin() as conn:
+            if rule_id is None:
+                rule_id = conn.execute(text(
+                    "INSERT INTO rules (name) VALUES ('test rule') RETURNING id"
+                )).scalar_one()
+            conn.execute(text(
+                "UPDATE rule_versions SET status = 'retired' "
+                "WHERE rule_id = :id AND status = 'active'"
+            ), {"id": rule_id})
+            conn.execute(text("""
+                INSERT INTO rule_versions (rule_id, version, source_text, definition,
+                                           status, approved_by, approved_at, dry_run_at)
+                SELECT :id, coalesce(max(version), 0) + 1, 'test', :definition,
+                       'active', 'Test Manager', now(), now()
+                FROM rule_versions WHERE rule_id = :id
+            """), {"id": rule_id, "definition": json.dumps(definition)})
+        return rule_id
+
+    return activate

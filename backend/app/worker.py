@@ -14,7 +14,8 @@ from sqlalchemy import Connection, text
 
 from app.compare import compare
 from app.db import engine
-from app.decide import Decision, decide
+from app.decide import ActiveRule, Decision, decide
+from app.rules import RuleDefinition
 
 IDLE_SECONDS = 0.5  # wait this long when there is nothing to do
 MAX_ATTEMPTS = 3
@@ -105,13 +106,29 @@ def _save_failure(conn: Connection, reply, error: Exception) -> None:
                 attempts, MAX_ATTEMPTS, reply["message_id"], message)
 
 
+def _active_rules(conn: Connection) -> list[ActiveRule]:
+    """Read inside the decision's transaction, so the audit row always names the
+    exact versions that were used. A broken rule raises: it is never skipped."""
+    rows = conn.execute(
+        text("""
+            SELECT rule_id, version, definition FROM rule_versions
+            WHERE status = 'active' ORDER BY rule_id
+        """)
+    ).mappings()
+    return [
+        ActiveRule(row["rule_id"], row["version"],
+                   RuleDefinition.model_validate(row["definition"]))
+        for row in rows
+    ]
+
+
 def _decide_and_save(conn: Connection, reply) -> Decision:
     order = conn.execute(
         text("SELECT * FROM orders WHERE order_id = :order_id"),
         {"order_id": reply["order_id"]},
     ).mappings().first()
     differences = compare(order, reply) if order else None
-    decision = decide(differences, [])
+    decision = decide(differences, _active_rules(conn))
 
     decision_id = conn.execute(
         text("""
