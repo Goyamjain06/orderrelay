@@ -1,0 +1,29 @@
+# The public demo on Render's free plan. Fake data only.
+# The database URL comes from Render itself, so no secret is stored here.
+databases:
+  - name: orderrelay-demo-db
+    databaseName: orderrelay_demo
+    plan: free
+    region: singapore
+    postgresMajorVersion: "17"
+    ipAllowList: [] # reachable only from the service below
+
+services:
+  - type: web
+    name: orderrelay-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off" # deploy only by hand
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: orderrelay-demo-db
+          property: connectionString
+      - key: DEMO_MODE
+        value: "true"
+      - key: LLM_PROVIDER
+        value: recorded

@@ -2,6 +2,7 @@
 *
 !backend
 !frontend
+!deploy
 !benchmarks/results
 **/node_modules
 **/dist
