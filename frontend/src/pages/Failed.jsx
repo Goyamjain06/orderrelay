@@ -27,7 +27,7 @@ export default function Failed({ overview }) {
                   <tr key={r.id}>
                     <td>{r.message_id}</td>
                     <td>{r.order_id}</td>
-                    <td>{number(r.quantity)} × {r.item}, {money(r.unit_price)}, {day(r.delivery_date)}</td>
+                    <td>{r.item === null ? "No values to compare" : `${number(r.quantity)} × ${r.item}, ${money(r.unit_price)}, ${day(r.delivery_date)}`}</td>
                     <td className="wrap"><code>{r.last_error}</code></td>
                     <td><button disabled={busy} onClick={() => retry(r.id)}>Retry</button></td>
                   </tr>

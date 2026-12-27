@@ -69,6 +69,8 @@ thead th, tbody th { font-size: 13px; font-weight: 600; color: var(--quiet); }
 .compare .changed td:nth-child(n + 3) { background: #fff4d6; font-weight: 600; }
 .diff { display: inline-block; margin: 0 6px 4px 0; padding: 0 8px; background: #fff4d6; border-radius: 4px; white-space: nowrap; }
 
+.ack { margin: 0 0 8px; }
+code { font-size: 13px; }
 .outcome { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .dot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; color: #fff; }
 .auto_accept .dot, .bar .auto_accept { background: var(--good); }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { request, useAction, useLoad, useName } from "../api.js";
 import { day, describe, money, number } from "../format.js";
-import { ErrorNote, Loaded, Reason } from "../ui.jsx";
+import { Acknowledgments, ErrorNote, Loaded, Reason } from "../ui.jsx";
 
 const FIELDS = [
   ["item", "Item", (v) => v],
@@ -51,6 +51,7 @@ function Card({ decision, name, onDone }) {
   const { busy, error, run } = useAction();
   const { order, reply, differences } = decision;
   const words = describe(differences);
+  const compared = differences.compared !== false;
 
   const review = (action) => run(async () => {
     await request(`/decisions/${decision.decision_id}/review`, {
@@ -74,12 +75,18 @@ function Card({ decision, name, onDone }) {
             <tr key={field} className={words[field] ? "changed" : undefined}>
               <th>{label}</th>
               <td>{order ? show(order[field]) : "–"}</td>
-              <td>{show(reply[field])}</td>
-              <td>{words[field] ?? (order ? "same" : "no order found")}</td>
+              <td>{compared ? show(reply[field]) : "–"}</td>
+              <td>{!compared ? "not compared" : words[field] ?? (order ? "same" : "no order found")}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      {!compared && (
+        <>
+          <p>{decision.detail}</p>
+          <Acknowledgments value={decision.acknowledgments} />
+        </>
+      )}
       <ErrorNote>{error}</ErrorNote>
       <div className="row">
         <input className="grow" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)}

@@ -23,6 +23,19 @@ export const REASONS = {
   fields_not_covered: "The rule does not cover every difference",
   unknown_order: "Unknown order",
   item_mismatch: "Different item",
+  supplier_rejected: "Rejected by the supplier",
+  backorder: "Backorder",
+  partial_backorder: "Partial backorder",
+  item_hold: "Item on hold",
+  item_substitution: "Item substitution",
+  uom_change: "Unit of measure change",
+  part_number_correction: "Part number correction",
+  unknown_code: "Unknown acknowledgment code",
+  conflicting_message: "The message contradicts itself",
+  unreadable_line: "The line cannot be read safely",
+  po_mismatch: "Does not repeat our PO correctly",
+  unsupported_date: "Not a delivery date",
+  no_lines: "No lines in the message",
 };
 
 /** Cut long decimals for display, and say so, so 5.00002 never looks like 5. */
@@ -36,7 +49,7 @@ function percent(text) {
 /** Each difference in words, keyed by field. Fields that match are left out. */
 export function describe(differences) {
   const words = {};
-  if (!differences || differences.order_found === false) return words;
+  if (!differences || differences.order_found === false || differences.compared === false) return words;
   const { item_matches, quantity_change, unit_price_change, price_change_percent,
     delay_days } = differences;
   if (!item_matches) words.item = "different item";

@@ -36,9 +36,23 @@ export function Loaded({ state, isEmpty, empty, children }) {
 
 export function Differences({ value }) {
   if (!value || value.order_found === false) return <span className="quiet">No order to compare</span>;
+  if (value.compared === false) return <span className="quiet">Not compared</span>;
   const words = Object.values(describe(value));
   if (words.length === 0) return <span className="quiet">None</span>;
   return words.map((word) => <span key={word} className="diff">{word}</span>);
+}
+
+/** What the supplier sent for a line, field by field, in their own words. */
+export function Acknowledgments({ value }) {
+  if (value.length === 0) return <span className="quiet">No acknowledgment</span>;
+  return value.map(({ AcknowledgmentCode: code, ...fields }, index) => (
+    <div key={index} className="ack">
+      <code>{code ?? "no code"}</code>
+      {Object.entries(fields).map(([name, text]) => (
+        <small key={name} className="block">{name}: {text}</small>
+      ))}
+    </div>
+  ));
 }
 
 export const Reason = ({ value }) => REASONS[value] ?? value;

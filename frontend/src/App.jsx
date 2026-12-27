@@ -4,11 +4,13 @@ import { number } from "./format.js";
 import Audit from "./pages/Audit.jsx";
 import Failed from "./pages/Failed.jsx";
 import Overview from "./pages/Overview.jsx";
+import PurchaseOrders from "./pages/PurchaseOrders.jsx";
 import Queue from "./pages/Queue.jsx";
 import Rules from "./pages/Rules.jsx";
 
 const PAGES = {
   overview: ["Overview", Overview],
+  orders: ["Purchase orders", PurchaseOrders],
   queue: ["Approval queue", Queue],
   rules: ["Rules", Rules],
   failed: ["Failed", Failed],
