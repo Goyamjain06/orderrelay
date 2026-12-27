@@ -1,0 +1,698 @@
+{
+  "command": "python3 benchmarks/run.py rules --model qwen3:4b",
+  "finished_at": "2026-12-27T10:01:05+00:00",
+  "machine": {
+    "cpu": "Apple M4",
+    "ram_gb": 16,
+    "os": "macOS-15.5-arm64-arm-64bit-Mach-O",
+    "power": "Now drawing from 'Battery Power'",
+    "docker": "29.6.1, 10 CPUs, 8321515520 bytes of memory",
+    "commit": "c04c8a8",
+    "uncommitted_changes": false
+  },
+  "models_loaded_during_run": [
+    "qwen3:4b"
+  ],
+  "ollama": "ollama version is 0.40.26",
+  "provider": "ollama",
+  "model": "qwen3:4b",
+  "correct": 17,
+  "total": 30,
+  "median_seconds": 2.89,
+  "failed_ids": [
+    1,
+    4,
+    6,
+    7,
+    9,
+    11,
+    12,
+    16,
+    18,
+    20,
+    23,
+    24,
+    29
+  ],
+  "results": [
+    {
+      "id": 1,
+      "text": "Accept deliveries up to 5 days late if the price and quantity are unchanged.",
+      "expected": "rule",
+      "seconds": 3.56,
+      "correct": false,
+      "got": "clarification",
+      "message": "What does 'unchanged' mean for price and quantity? Please specify limits for price_increase_percent, price_increase_amount, units_short, units_extra, or units_short_percent."
+    },
+    {
+      "id": 2,
+      "text": "Reject anything more than 14 days late.",
+      "expected": "rule",
+      "seconds": 2.44,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "reject_late",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "days_late",
+                "operator": "gt",
+                "value": 14
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 3,
+      "text": "If the price goes up by 10% or more, reject it.",
+      "expected": "rule",
+      "seconds": 2.42,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "reject_price",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "price_increase_percent",
+                "operator": "gte",
+                "value": "10"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 4,
+      "text": "Price increases under 2% are fine, accept them.",
+      "expected": "rule",
+      "seconds": 2.4,
+      "correct": false,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_price",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "price_increase_percent",
+                "operator": "lte",
+                "value": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": {
+        "reply": {
+          "item_matches": true,
+          "quantity_change": 0,
+          "quantity_change_percent": "0",
+          "unit_price_change": "1000.00",
+          "price_change_percent": "2",
+          "delay_days": 0
+        },
+        "expected": "human_approval (no rule decided)",
+        "got": "auto_accept (by a rule)"
+      }
+    },
+    {
+      "id": 5,
+      "text": "Auto-accept when no more than 5 units are missing.",
+      "expected": "rule",
+      "seconds": 2.36,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_units",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "units_short",
+                "operator": "lte",
+                "value": 5
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 6,
+      "text": "Accept if at least 95% of the quantity is available.",
+      "expected": "rule",
+      "seconds": 4.38,
+      "correct": false,
+      "got": "clarification",
+      "message": "What does 'at least 95% of the quantity is available' mean? The rule uses 'units_short_percent' for missing units as a percent of the ordered quantity. If 95% is available, then 5% is short. But the manager said 'at least 95% available', which means 95% or more available, so units_short_percent <= 5%. However, the rule needs to specify the exact meaning. Please clarify: Is 'available' here the same as 'not short'? And what is the exact threshold for 'at least 95% available'?"
+    },
+    {
+      "id": 7,
+      "text": "Reject when less than half of the ordered units are available.",
+      "expected": "rule",
+      "seconds": 2.46,
+      "correct": false,
+      "got": "clarification",
+      "message": "What does 'less than half of the ordered units are available' mean? The rule mentions 'available', but the only available field is 'units_short'. Please specify if you mean units_short > 50% of ordered quantity, or units_short_percent > 50%."
+    },
+    {
+      "id": 8,
+      "text": "Reject the reply if the supplier offers a different item.",
+      "expected": "rule",
+      "seconds": 2.35,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "reject_different_item",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "item_matches",
+                "operator": "eq",
+                "value": false
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 9,
+      "text": "Approve automatically if the order comes early, by up to one week.",
+      "expected": "rule",
+      "seconds": 2.38,
+      "correct": false,
+      "got": "clarification",
+      "message": "The phrase 'by up to one week' is vague. What does 'by up to one week' mean? Does it mean the order comes early by at most 7 days? Or is it a time limit for approval? Please specify the exact condition for early delivery."
+    },
+    {
+      "id": 10,
+      "text": "Send it to me if the unit price rises by more than \u20b91,000.",
+      "expected": "rule",
+      "seconds": 2.57,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "send_high_price",
+            "outcome": "human_approval",
+            "conditions": [
+              {
+                "field": "price_increase_amount",
+                "operator": "gt",
+                "value": "1000"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 11,
+      "text": "Accept a price drop of any size.",
+      "expected": "rule",
+      "seconds": 2.0,
+      "correct": false,
+      "got": "clarification",
+      "message": "What does 'price drop' mean? Does it mean price_decrease_percent > 0 or price_decrease_amount > 0? Also, what is the limit on the size of the price drop?"
+    },
+    {
+      "id": 12,
+      "text": "Accept if it is up to 2 days late and up to 1% more expensive. Both limits apply together.",
+      "expected": "rule",
+      "seconds": 4.1,
+      "correct": false,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_late",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "days_late",
+                "operator": "lte",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "id": "accept_price",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "price_increase_percent",
+                "operator": "lte",
+                "value": "1"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": {
+        "reply": {
+          "item_matches": true,
+          "quantity_change": 0,
+          "quantity_change_percent": "0",
+          "unit_price_change": "0.01",
+          "price_change_percent": "0.00002",
+          "delay_days": 1
+        },
+        "expected": "auto_accept (by a rule)",
+        "got": "human_approval (no rule decided)"
+      }
+    },
+    {
+      "id": 13,
+      "text": "Reject if it is over 7 days late. Also reject if the price is up more than 15%.",
+      "expected": "rule",
+      "seconds": 4.28,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "reject_late",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "days_late",
+                "operator": "gt",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "id": "reject_price",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "price_increase_percent",
+                "operator": "gt",
+                "value": "15"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 14,
+      "text": "Accept delays of at most 3 days, but anything more than 10 days late should be rejected.",
+      "expected": "rule",
+      "seconds": 4.31,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_late",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "days_late",
+                "operator": "lte",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "id": "reject_late",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "days_late",
+                "operator": "gt",
+                "value": 10
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 15,
+      "text": "Up to 20 extra units are okay to accept.",
+      "expected": "rule",
+      "seconds": 2.6,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_extra",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "units_extra",
+                "operator": "lte",
+                "value": 20
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 16,
+      "text": "Any shortage in quantity needs my approval.",
+      "expected": "rule",
+      "seconds": 2.31,
+      "correct": false,
+      "got": "clarification",
+      "message": "What does 'shortage in quantity' mean? Please specify if it's units_short, units_short_percent, or both. Also, what level of shortage requires approval (e.g., 1 unit, 5%, etc.)?"
+    },
+    {
+      "id": 17,
+      "text": "Reject if the delivery is late by 5 days or more and the price has also increased.",
+      "expected": "rule",
+      "seconds": 3.66,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "reject_late_and_price_increase",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "days_late",
+                "operator": "gte",
+                "value": 5
+              },
+              {
+                "field": "price_increase_percent",
+                "operator": "gt",
+                "value": "0"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 18,
+      "text": "Accept when the delivery date moves by no more than 2 days in either direction.",
+      "expected": "rule",
+      "seconds": 5.22,
+      "correct": false,
+      "got": "clarification",
+      "message": "The phrase 'moves by no more than 2 days in either direction' is vague. What does 'moves' mean? Does it refer to the delivery date changing from the original order, or the supplier's reply date? Also, 'in either direction' implies both early and late, but the rule only has 'days_late' and 'days_early' fields. Please specify whether you mean the absolute difference between the delivery date and the original order, or if you want separate limits for early and late. For example: 'Accept when the delivery date is at most 2 days early or at most :2 days late.'"
+    },
+    {
+      "id": 19,
+      "text": "A unit price increase of exactly \u20b9250 can be accepted.",
+      "expected": "rule",
+      "seconds": 2.9,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_price_increase",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "price_increase_amount",
+                "operator": "eq",
+                "value": "250"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 20,
+      "text": "Cheaper or same price: accept. More than 3 percent costlier: reject.",
+      "expected": "rule",
+      "seconds": 4.61,
+      "correct": false,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_price",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "price_increase_percent",
+                "operator": "lte",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "id": "reject_price",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "price_increase_percent",
+                "operator": "gt",
+                "value": "3"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": {
+        "reply": {
+          "item_matches": true,
+          "quantity_change": 0,
+          "quantity_change_percent": "0",
+          "unit_price_change": "-1500.01",
+          "price_change_percent": "-3.00002",
+          "delay_days": 0
+        },
+        "expected": "auto_accept (by a rule)",
+        "got": "human_approval (no rule decided)"
+      }
+    },
+    {
+      "id": 21,
+      "text": "Reject if more than 30 units are short. If 1 to 30 units are short, ask a manager.",
+      "expected": "rule",
+      "seconds": 5.8,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "reject_short",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "units_short",
+                "operator": "gt",
+                "value": 30
+              }
+            ]
+          },
+          {
+            "id": "ask_manager_short",
+            "outcome": "human_approval",
+            "conditions": [
+              {
+                "field": "units_short",
+                "operator": "gte",
+                "value": 1
+              },
+              {
+                "field": "units_short",
+                "operator": "lte",
+                "value": 30
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 22,
+      "text": "Deliveries that arrive more than ten days ahead of schedule need human approval.",
+      "expected": "rule",
+      "seconds": 2.88,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "approve_early",
+            "outcome": "human_approval",
+            "conditions": [
+              {
+                "field": "days_early",
+                "operator": "gt",
+                "value": 10
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 23,
+      "text": "Accept deliveries less than a week late when the price is no more than \u20b9100 higher per unit.",
+      "expected": "rule",
+      "seconds": 5.03,
+      "correct": false,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_late",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "days_late",
+                "operator": "lt",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "id": "accept_price",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "price_increase_amount",
+                "operator": "lte",
+                "value": "100"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": {
+        "reply": {
+          "item_matches": true,
+          "quantity_change": 0,
+          "quantity_change_percent": "0",
+          "unit_price_change": "0.01",
+          "price_change_percent": "0.00002",
+          "delay_days": 1
+        },
+        "expected": "auto_accept (by a rule)",
+        "got": "human_approval (no rule decided)"
+      }
+    },
+    {
+      "id": 24,
+      "text": "3 din tak ki deri chalegi, accept kar do. 10 din se zyada late ho to reject karo.",
+      "expected": "rule",
+      "seconds": 12.65,
+      "correct": false,
+      "got": "clarification",
+      "message": "The manager mentioned '3 din tak ki deri chalegi' and '10 din se zyada late ho'. I need to clarify the meaning of '3 din tak ki deri' and '10 din se zyada late'. In English, '3 din tak ki deri' means 'up to 3 days late' (lte 3), but '10 din se zyada late' means 'more than 10 days late' (gt 10). However, the manager's rule seems to have two conditions: accept if up to 3 days late, and reject if more than 1: 10 days late. But the rule should be consistent. The problem is that the manager might mean: accept if it's not more than 3 days late, and reject if it's more than 10 days late. But this creates a conflict because if it's between 4 and 10 days late, what happens? The rule needs to specify what to do for that range. Also, the phrase '3 din tak ki deri chalegi' is a bit ambiguous - does it mean 'up to 3 days late' or 'at most 3 days late'? In the context of the rule, it's likely 'up to 3 days late' (lte 3). Similarly, '10 din se zyada late' means 'more than 10 days late' (gt 10). But I"
+    },
+    {
+      "id": 25,
+      "text": "If the quantity is short by more than 12.5%, reject it.",
+      "expected": "rule",
+      "seconds": 3.17,
+      "correct": true,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "reject_short",
+            "outcome": "reject",
+            "conditions": [
+              {
+                "field": "units_short_percent",
+                "operator": "gt",
+                "value": "12.5"
+              }
+            ]
+          }
+        ]
+      },
+      "wrong_decision": null
+    },
+    {
+      "id": 26,
+      "text": "Accept replies that are reasonably close to the order.",
+      "expected": "clarification",
+      "seconds": 2.55,
+      "correct": true,
+      "got": "clarification",
+      "message": "What does 'reasonably close' mean? Please specify limits for days late, price change, or units short. For example: 'at most 3 days late and price increase less than 5%'."
+    },
+    {
+      "id": 27,
+      "text": "Reject it if the supplier has a poor rating.",
+      "expected": "clarification",
+      "seconds": 2.34,
+      "correct": true,
+      "got": "clarification",
+      "message": "What does 'poor rating' mean? Please specify the rating scale or criteria, e.g., below 3 stars or less than 40% on-time deliveries."
+    },
+    {
+      "id": 28,
+      "text": "Don't allow big price increases.",
+      "expected": "clarification",
+      "seconds": 2.38,
+      "correct": true,
+      "got": "clarification",
+      "message": "What is a 'big' price increase? Please specify a limit, e.g., 'over 10% more' or 'at least 5 rupees more'."
+    },
+    {
+      "id": 29,
+      "text": "Accept up to 4 days late for orders above \u20b95 lakh.",
+      "expected": "clarification",
+      "seconds": 3.22,
+      "correct": false,
+      "got": "rule",
+      "definition": {
+        "clauses": [
+          {
+            "id": "accept_late",
+            "outcome": "auto_accept",
+            "conditions": [
+              {
+                "field": "days_late",
+                "operator": "lte",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 30,
+      "text": "Keep delays to 6 or maybe 8 days, then accept.",
+      "expected": "clarification",
+      "seconds": 3.87,
+      "correct": true,
+      "got": "clarification",
+      "message": "The manager mentioned '6 or maybe 8 days' for delays. This is vague because it's not clear if they mean up to 6 days, up to .8 days, or a range of 6-8 days. Please specify the exact limit for delays (e.g., 'at most 6 days' or 'at most 8 days')."
+    }
+  ]
+}
