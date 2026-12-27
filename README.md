@@ -2,7 +2,7 @@
 
 Checks supplier replies against orders using rules a manager has approved.
 
-**Status:** Day 2 of 5. Replies are stored, compared with their orders and processed by a worker. There are no rules yet, so every reply is sent for human approval.
+**Status:** Day 3 of 5. A worker decides replies with versioned JSON rules and writes an audit log. Rules cannot be approved or activated through the app yet, so every real reply still goes to a human.
 
 ## Run it
 
@@ -39,6 +39,29 @@ curl -X POST http://localhost:8000/failed-replies/1/retry   # retry one, by its 
 ```
 
 A reply gets at most 3 attempts, waiting 5 and then 30 seconds in between. After that it is marked `failed` until someone retries it.
+
+## Rules
+
+A rule is JSON with one or more clauses. "Accept delays up to 3 days if the price is the same" becomes:
+
+```json
+{"clauses": [{
+  "id": "accept_short_delay_same_price",
+  "outcome": "auto_accept",
+  "conditions": [
+    {"field": "days_late", "operator": "lte", "value": 3},
+    {"field": "price_increase_percent", "operator": "eq", "value": "0"}
+  ]
+}]}
+```
+
+- All conditions in a clause must match.
+- Each field works in one direction: `days_late` never matches an early delivery, not even `eq 0`.
+- An `auto_accept` clause must have a condition on every field that differs. Two clauses cannot combine to accept.
+- A human decides when nothing matches, matching clauses disagree, or the order is unknown.
+- A wrong item also goes to a human, unless a reject clause says `item_matches` is `false`.
+
+The schema is in `backend/app/rules.py` and the engine in `backend/app/decide.py`.
 
 ## Test it
 
