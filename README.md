@@ -4,6 +4,8 @@ Checks supplier replies against orders, using rules that a manager writes in Eng
 
 **[Try the live demo](https://orderrelay-demo.onrender.com)**. It sleeps when nobody uses it, so the first load can take a minute or more.
 
+**[Watch the demo video](https://www.youtube.com/watch?v=fHkqimi8F_Q)**
+
 ![The dry run: 426 of 1,000 synthetic past replies would no longer need a person](docs/screenshots/desktop/05-step3-dry-run.png)
 
 ## The problem
