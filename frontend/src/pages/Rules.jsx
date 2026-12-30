@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { request, useAction, useLoad, useName } from "../api.js";
-import { OUTCOMES, messageName, number, orderName, time } from "../format.js";
-import { Differences, Empty, ErrorNote, Examples, Loaded, Outcome, recordedLabel } from "../ui.jsx";
+import { OUTCOMES, messageName, number, orderName, sameName, time } from "../format.js";
+import { Differences, Empty, ErrorNote, Examples, Loaded, NameField, Outcome, SameNameNote, recordedLabel } from "../ui.jsx";
 
 export default function Rules() {
   const rules = useLoad("/rules");
@@ -23,6 +23,7 @@ export default function Rules() {
 function Writer({ ruleId, recorded, onSaved }) {
   const [name, setName] = useState("");
   const [text, setText] = useState("");
+  const [author, setAuthor] = useName("", "author");
   const [question, setQuestion] = useState(null);
   const { busy, error, run } = useAction();
 
@@ -31,7 +32,7 @@ function Writer({ ruleId, recorded, onSaved }) {
     setQuestion(null);
     run(async () => {
       const result = await request(ruleId ? `/rules/${ruleId}/versions` : "/rules",
-        ruleId ? { text } : { name, text });
+        { text, written_by: author, ...(!ruleId && { name }) });
       if (result.result === "clarification") {
         setQuestion(result.message);
       } else {
@@ -53,7 +54,8 @@ function Writer({ ruleId, recorded, onSaved }) {
         aria-label="Rule in English"
         placeholder="Accept delays up to 3 days if the price is the same. Send anything above a 5% price increase for approval." />
       <div className="row">
-        <button className="main" disabled={busy}>{busy ? "Converting…" : "Convert to a draft"}</button>
+        <NameField label="Written by" value={author} onChange={setAuthor} />
+        <button className="main" disabled={busy || !author.trim()}>{busy ? "Converting…" : "Convert to a draft"}</button>
         {busy && !recorded && <span className="quiet" role="status">The first conversion can take up to a minute.</span>}
       </div>
       {question && (
@@ -98,6 +100,7 @@ function Version({ rule, reload }) {
       <div className="row">
         <b>Version {rule.version}</b>
         <span className={`status ${rule.status}`}>{rule.status}</span>
+        <span className="quiet">{rule.written_by ? `Written by ${rule.written_by}` : "Author not recorded"}</span>
         {rule.approved_by && <span className="quiet">Approved by {rule.approved_by}, {time(rule.approved_at)}</span>}
       </div>
       <div className="columns">
@@ -131,6 +134,8 @@ function Steps({ rule, reload }) {
   const { busy, error, run } = useAction();
   const { status, dry_run_is_stale: stale } = rule;
   const tested = rule.dry_run_at && !stale;
+  const author = rule.written_by;
+  const own = author && sameName(author, name);
 
   const send = (step, body = {}) => run(async () => {
     try {
@@ -139,13 +144,12 @@ function Steps({ rule, reload }) {
       reload(); // also after an error: someone else may have changed the rule
     }
   });
-  const nameInput = (
-    <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" />
-  );
   if (status === "retired" || status === "rejected") return null;
   return (
     <>
       {stale && <p className="note question">The active rules changed after this dry run. Run it again.</p>}
+      {status === "draft" && !author && <p className="note question">Nobody recorded who wrote this version, so it cannot be approved. Use Edit to write it again.</p>}
+      {status === "draft" && tested && own && <SameNameNote author={author} />}
       <ErrorNote>{error}</ErrorNote>
       <div className="row">
         {status !== "active" && (
@@ -153,10 +157,10 @@ function Steps({ rule, reload }) {
             {rule.dry_run_at ? "Repeat dry run" : "Dry run"}
           </button>
         )}
-        {status === "draft" && tested && (
+        {status === "draft" && tested && author && (
           <>
-            {nameInput}
-            <button className="main" disabled={busy || !name.trim()}
+            <NameField label="Approved by" value={name} onChange={setName} />
+            <button className="main" disabled={busy || !name.trim() || own}
               onClick={() => send("approve", { approved_by: name })}>Approve</button>
           </>
         )}
@@ -165,7 +169,7 @@ function Steps({ rule, reload }) {
         )}
         {status === "active" && (
           <>
-            {nameInput}
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" />
             <input className="grow" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)}
               placeholder="Why switch it off?" aria-label="Reason" />
             <button className="bad" disabled={busy || !name.trim() || !reason.trim()}

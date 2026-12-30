@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { request, sendXml, useAction, useLoad, useName } from "../api.js";
-import { OUTCOMES, number, orderName, time } from "../format.js";
+import { OUTCOMES, number, orderName, people, sameName, time } from "../format.js";
 import { CODE_LINK, RESULTS_LINK } from "../results.js";
-import { ChangeOrder, Cost, Differences, ErrorNote, Examples, LineTable, Loaded, Outcome, Result, StartDemo, recordedLabel } from "../ui.jsx";
+import { ChangeOrder, Cost, Differences, ErrorNote, Examples, LineTable, Loaded, NameField, Outcome, Result, SameNameNote, StartDemo, recordedLabel } from "../ui.jsx";
 import { Xml } from "../xml.jsx";
 import { Samples } from "./Rules.jsx";
 
@@ -122,12 +122,13 @@ function Message({ sample, po, latest, reload, done }) {
 
 function Rule({ sample, rule, ruleId, reload }) {
   const [english, setEnglish] = useState(rule?.source_text ?? sample.rule.text);
+  const [author, setAuthor] = useName("Demo author", "author");
   const [question, setQuestion] = useState(null);
   const { busy, error, run } = useAction();
   const convert = () => run(async () => {
     setQuestion(null);
     const result = await request(ruleId ? `/rules/${ruleId}/versions` : "/rules",
-      ruleId ? { text: english } : { name: sample.rule.name, text: english });
+      { text: english, written_by: author, ...(!ruleId && { name: sample.rule.name }) });
     if (result.result === "clarification") setQuestion(result.message);
     else await reload();
   });
@@ -139,7 +140,8 @@ function Rule({ sample, rule, ruleId, reload }) {
       <textarea rows={3} maxLength={2000} value={english} aria-label="Rule in English"
         onChange={(e) => setEnglish(e.target.value)} />
       <div className="row">
-        <button className={rule ? undefined : "main"} disabled={busy || !english.trim()} onClick={convert}>
+        <NameField label="Written by" value={author} onChange={setAuthor} />
+        <button className={rule ? undefined : "main"} disabled={busy || !english.trim() || !author.trim()} onClick={convert}>
           {busy ? "Converting…" : rule ? "Convert again" : "Convert to a rule"}
         </button>
         {busy && !sample.recorded && <span className="quiet" role="status">The first conversion can take up to a minute.</span>}
@@ -148,7 +150,7 @@ function Rule({ sample, rule, ruleId, reload }) {
       <ErrorNote>{error}</ErrorNote>
       {rule && !busy && (
         <>
-          <h3>What the rule really does (version {rule.version})</h3>
+          <h3>What the rule really does (version {rule.version}, written by {rule.written_by})</h3>
           {sample.recorded && <p><span className="tag">{recordedLabel(sample.recorded)}</span></p>}
           <ul>{rule.plain_english.map((line) => <li key={line}>{line}</li>)}</ul>
           <p className="quiet">Code writes this summary from the rule itself, so you can spot a misunderstanding.</p>
@@ -210,6 +212,7 @@ function Activate({ rule, reload, done }) {
   const [name, setName] = useName("Demo manager");
   const { busy, error, run } = useAction();
   const path = `/rules/${rule.rule_id}/versions/${rule.version}`;
+  const own = rule.status === "draft" && sameName(rule.written_by, name);
   const activate = () => run(async () => {
     try {
       if (rule.status === "draft") await request(`${path}/approve`, { approved_by: name });
@@ -220,15 +223,18 @@ function Activate({ rule, reload, done }) {
   });
   return (
     <>
-      <h2>A manager approves it</h2>
-      <p>Only an approved rule can be active. From then on plain code decides, without the language model.</p>
+      <h2>Someone else approves it</h2>
+      <p>{rule.written_by} wrote this rule, so the approval needs a different name. Only an approved rule can be active. From then on plain code decides, without the language model.</p>
       <ul>{rule.plain_english.map((line) => <li key={line}>{line}</li>)}</ul>
       <ErrorNote>{error}</ErrorNote>
-      {done ? <p className="note good">Rule v{rule.version} is active, approved by {rule.approved_by}.</p> : (
-        <div className="row">
-          <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" />
-          <button className="main" disabled={busy || !name.trim()} onClick={activate}>Approve and activate</button>
-        </div>
+      {done ? <p className="note good">Rule v{rule.version} is active, {people(rule)}.</p> : (
+        <>
+          {own && <SameNameNote author={rule.written_by} />}
+          <div className="row">
+            <NameField label="Approved by" value={name} onChange={setName} />
+            <button className="main" disabled={busy || !name.trim() || own} onClick={activate}>Approve and activate</button>
+          </div>
+        </>
       )}
     </>
   );
@@ -272,7 +278,7 @@ function Audit({ po, latest, reload }) {
             {(data) => data.decisions.filter((d) => d.message_id.startsWith(`${latest.message_id}#`)).reverse().map((d) => (
               <div key={d.decision_id} className="entry">
                 <Result line={{ ...d, ...d.review }} history />
-                <small className="block">{orderName(d.order_id)}, {time(d.decided_at)}{d.rule_name && `, rule “${d.rule_name}” version ${d.rule_version}`}</small>
+                <small className="block">{orderName(d.order_id)}, {time(d.decided_at)}{d.rule_name && `, rule “${d.rule_name}” version ${d.rule_version}, ${people(d.rule_people)}`}</small>
                 <Differences value={d.differences} />
                 <Cost value={d.cost_impact} />
                 {d.outcome === "human_approval" && !d.review && !d.superseded && <Review decision={d} onDone={reviewed} />}

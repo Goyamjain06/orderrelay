@@ -133,11 +133,12 @@ export function useAction() {
   return { busy, error, inUse, run, clear };
 }
 
-/** The typed name is remembered in this browser. There is no login. */
-export function useName(initial = "") {
-  const [name, setName] = useState(() => localStorage.getItem("name") || initial);
+/** The typed name is remembered in this browser. There is no login. The author
+    of a rule has their own `key`, because someone else has to approve it. */
+export function useName(initial = "", key = "name") {
+  const [name, setName] = useState(() => localStorage.getItem(key) || initial);
   const save = (value) => {
-    localStorage.setItem("name", value);
+    localStorage.setItem(key, value);
     setName(value);
   };
   return [name, save];

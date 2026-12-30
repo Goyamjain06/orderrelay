@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import { useLoad } from "../api.js";
-import { OUTCOMES, messageName, number, orderName, time } from "../format.js";
+import { OUTCOMES, messageName, number, orderName, people, time } from "../format.js";
 import { Differences, Empty, Loaded, Result } from "../ui.jsx";
 
 const PAGE_SIZE = 25;
@@ -86,7 +86,12 @@ export default function Audit({ overview }) {
 
 function DecidedBy({ decision }) {
   if (decision.rule_id) {
-    return <span className="block">{decision.rule_name} <b>v{decision.rule_version}</b></span>;
+    return (
+      <span className="block">
+        {decision.rule_name} <b>v{decision.rule_version}</b>
+        <small className="block">{people(decision.rule_people)}</small>
+      </span>
+    );
   }
   return <span className="block quiet">{decision.matched_rules.length ? "No rule alone" : "No rule"}</span>;
 }
@@ -105,6 +110,7 @@ function Details({ decision }) {
             <small className="block">
               rule ID {m.rule_id}, version {m.rule_version}: {OUTCOMES[m.outcome].label}
               {m.uncovered_fields?.length > 0 && `, but says nothing about ${m.uncovered_fields.join(", ")}`}
+              <br />{people(m)}
             </small>
           </p>
         ))}

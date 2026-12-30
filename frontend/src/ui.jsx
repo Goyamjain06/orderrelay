@@ -241,3 +241,18 @@ export function ChangeOrder({ value, added = [] }) {
     </section>
   );
 }
+
+/** A typed name with a visible label, e.g. "Written by". */
+export function NameField({ label, value, onChange }) {
+  return (
+    <label className="who">
+      {label}
+      <input required maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Your name" />
+    </label>
+  );
+}
+
+/** Why the Approve button is off: this person wrote the rule. */
+export function SameNameNote({ author }) {
+  return <p className="note question" role="status">{author} wrote this version, so someone else must approve it.</p>;
+}

@@ -90,3 +90,11 @@ export function changes(order, line, earlier) {
   if (words.delivery_date) list.push(words.delivery_date);
   return list;
 }
+
+/** The same check as in the API, which has the last word. */
+const plain = (name) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+export const sameName = (one, other) => plain(one) === plain(other);
+
+/** "written by A, approved by B", as far as it is known. */
+export const people = ({ written_by: author, approved_by: approver }) =>
+  `written by ${author ?? "an unrecorded author"}${approver ? `, approved by ${approver}` : ""}`;
