@@ -95,8 +95,8 @@ def fresh_stack(count: int) -> None:
                 {"field": f, "operator": o, "value": v} for f, o, v in conditions]}
             for i, (outcome, conditions) in enumerate(clauses, 1)]}
         sql(f"""WITH r AS (INSERT INTO rules (name) VALUES ('{name}') RETURNING id)
-                INSERT INTO rule_versions (rule_id, version, source_text, definition)
-                SELECT id, 1, 'benchmark', '{json.dumps(definition)}' FROM r""")
+                INSERT INTO rule_versions (rule_id, version, source_text, written_by, definition)
+                SELECT id, 1, 'benchmark', 'benchmark author', '{json.dumps(definition)}' FROM r""")
     python("""
 import httpx
 api = httpx.Client(base_url="http://api:8000", timeout=60)

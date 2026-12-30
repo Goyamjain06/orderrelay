@@ -50,7 +50,7 @@ def test_dry_run_on_the_history_counts_what_the_worker_would_decide(client, llm)
     before = snapshot()
     rule = convert(sample.RULE["text"], RecordedProvider())
     llm.answers.append(rule_answer(rule.model_dump(mode="json")))
-    created = client.post("/rules", json=sample.RULE).json()
+    created = client.post("/rules", json={**sample.RULE, "written_by": "Ravi"}).json()
     path = f"/rules/{created['rule_id']}/versions/1"
     client.post("/acknowledgments", content=sample.acknowledgment(sample.date.today()),
                 headers={"X-Message-ID": "ACK-1"})

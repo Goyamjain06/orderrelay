@@ -77,9 +77,9 @@ def approval_queue(limit: Limit = 20, after: Cursor = None):
                  "ORDER BY d.id LIMIT :limit"),
             {"after": after or 0, "limit": limit},
         ).mappings().all()
-        clauses = load_clauses(conn, rows)
+        clauses, people = load_clauses(conn, rows), _load_people(conn, rows)
         return {"total": _count_waiting(conn),
-                "decisions": [_show(row, clauses) for row in rows]}
+                "decisions": [_show(row, clauses, people) for row in rows]}
 
 
 @router.get("/audit-log")
@@ -94,8 +94,8 @@ def audit_log(limit: Limit = 50, before: AnyCursor = None, outcome: Outcome | No
             {"before": before or INT8_MAX, "history": history, "outcome": outcome,
              "limit": limit},
         ).mappings().all()
-        clauses = load_clauses(conn, rows)
-    return {"decisions": [_show(row, clauses) for row in rows]}
+        clauses, people = load_clauses(conn, rows), _load_people(conn, rows)
+    return {"decisions": [_show(row, clauses, people) for row in rows]}
 
 
 @router.post("/decisions/{decision_id}/review", status_code=201)
@@ -166,7 +166,19 @@ def _count_waiting(conn: Connection) -> int:
     """)).scalar_one()
 
 
-def _show(row, clauses) -> dict[str, Any]:
+def _load_people(conn: Connection, rows) -> dict[tuple[int, int], dict[str, str | None]]:
+    """Who wrote and who approved every rule version that matched in these rows.
+    Neither name can change once a version is active, so they need no copy."""
+    ids = {match["rule_id"] for row in rows for match in row["matched_rules"]}
+    found = conn.execute(
+        text("SELECT rule_id, version, written_by, approved_by FROM rule_versions "
+             "WHERE rule_id = ANY(:ids)"), {"ids": list(ids)},
+    )
+    return {(r, v): {"written_by": author, "approved_by": approver}
+            for r, v, author, approver in found}
+
+
+def _show(row, clauses, people) -> dict[str, Any]:
     fields = ("item", "quantity", "unit_price", "delivery_date")
     reply = {name: row[name] for name in fields}
     order = {name: row[f"o_{name}"] for name in fields} if row["order_found"] else None
@@ -179,9 +191,13 @@ def _show(row, clauses) -> dict[str, Any]:
     return {
         **{name: row[name] for name in (
             "decision_id", "message_id", "order_id", "outcome", "reason", "decided_at",
-            "rule_id", "rule_version", "rule_name", "matched_rules", "differences",
+            "rule_id", "rule_version", "rule_name", "differences",
             "acknowledgments", "detail", "replaced_by",
         )},
+        "matched_rules": [{**match, **people[match["rule_id"], match["rule_version"]]}
+                          for match in row["matched_rules"]],
+        # The names behind the rule that decided. None if no rule did.
+        "rule_people": people.get((row["rule_id"], row["rule_version"])),
         "superseded": is_superseded(row),
         "why": why(row["outcome"], row["reason"], row["matched_rules"], clauses,
                    row["detail"]),

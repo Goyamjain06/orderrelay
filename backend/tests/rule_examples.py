@@ -2,7 +2,7 @@
 
 ENGLISH = ("Accept delays up to 3 days if the price is the same. "
            "Send anything above a 5% price increase for approval.")
-NEW_RULE = {"name": "Small delays", "text": ENGLISH}  # what the manager sends
+NEW_RULE = {"name": "Small delays", "text": ENGLISH, "written_by": "Author"}  # what is sent
 EXAMPLE = {
     "clauses": [
         {

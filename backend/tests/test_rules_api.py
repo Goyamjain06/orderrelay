@@ -67,7 +67,7 @@ def test_editing_adds_a_new_draft_and_keeps_the_active_version(flow, replies):
 
 def test_unknown_rules_and_versions(client, flow, llm):
     assert client.get("/rules/99").status_code == 404
-    assert client.post("/rules/99/versions", json={"text": "x"}).status_code == 404
+    assert client.post("/rules/99/versions", json={"text": "x", "written_by": "Author"}).status_code == 404
     assert llm.calls == []  # no model time was wasted
     rule_id, _ = flow.create()
     assert flow.dry_run((rule_id, 9)).status_code == 404
@@ -225,12 +225,13 @@ def test_activation_never_changes_old_decisions(flow, replies):
 
 
 def test_exact_match_draft_goes_through_the_same_flow(client, flow, replies):
-    # The same row that migration 0003 inserts.
+    # The same row that migrations 0003 and 0007 leave behind.
     with engine.begin() as conn:
         rule_id = conn.execute(text("""
             WITH r AS (INSERT INTO rules (name) VALUES ('Exact match') RETURNING id)
-            INSERT INTO rule_versions (rule_id, version, source_text, definition)
-            SELECT id, 1, 'Accept a reply that matches the order exactly.', :d FROM r
+            INSERT INTO rule_versions (rule_id, version, source_text, definition, written_by)
+            SELECT id, 1, 'Accept a reply that matches the order exactly.', :d,
+                   'OrderRelay (built in)' FROM r
             RETURNING rule_id
         """), {"d": json.dumps(EXACT_MATCH)}).scalar_one()
     key = (rule_id, 1)

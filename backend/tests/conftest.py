@@ -97,9 +97,10 @@ def activate_rule():
             ), {"id": rule_id})
             conn.execute(text("""
                 INSERT INTO rule_versions (rule_id, version, source_text, definition,
-                                           status, approved_by, approved_at, dry_run_at)
+                                           status, written_by, approved_by, approved_at,
+                                           dry_run_at)
                 SELECT :id, coalesce(max(version), 0) + 1, 'test', :definition,
-                       'active', 'Test Manager', now(), now()
+                       'active', 'Test Author', 'Test Manager', now(), now()
                 FROM rule_versions WHERE rule_id = :id
             """), {"id": rule_id, "definition": json.dumps(definition)})
         return rule_id
@@ -131,7 +132,7 @@ def flow(client, llm):
         def create(self, definition=EXAMPLE, rule_id=None):
             llm.answers.append(rule_answer(definition))
             path = f"/rules/{rule_id}/versions" if rule_id else "/rules"
-            body = {"text": ENGLISH} if rule_id else NEW_RULE
+            body = {"text": ENGLISH, "written_by": "Author"} if rule_id else NEW_RULE
             response = client.post(path, json=body)
             assert response.status_code == 201, response.text
             return response.json()["rule_id"], response.json()["version"]
@@ -139,9 +140,9 @@ def flow(client, llm):
         def dry_run(self, key):
             return client.post(f"/rules/{key[0]}/versions/{key[1]}/dry-run")
 
-        def approve(self, key):
+        def approve(self, key, name="Manager"):
             return client.post(f"/rules/{key[0]}/versions/{key[1]}/approve",
-                               json={"approved_by": "Manager"})
+                               json={"approved_by": name})
 
         def activate(self, key):
             return client.post(f"/rules/{key[0]}/versions/{key[1]}/activate")

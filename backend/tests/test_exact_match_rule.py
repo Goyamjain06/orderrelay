@@ -16,12 +16,12 @@ def test_it_is_installed_as_a_draft_and_nothing_more():
     assert count("rules") == 0
     command.upgrade(ALEMBIC, "head")
     [row] = query("""
-        SELECT name, version, status, approved_by, dry_run_at, definition
+        SELECT name, version, status, written_by, approved_by, dry_run_at, definition
         FROM rules JOIN rule_versions ON rule_id = rules.id
     """)
     assert dict(row) == {
         "name": "Exact match", "version": 1, "status": "draft",
-        "approved_by": None, "dry_run_at": None, "definition": EXACT_MATCH,
+        "written_by": "OrderRelay (built in)", "approved_by": None, "dry_run_at": None, "definition": EXACT_MATCH,
     }
     command.downgrade(ALEMBIC, "0002")
     assert count("rules") == count("rule_versions") == 0

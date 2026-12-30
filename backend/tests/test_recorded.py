@@ -30,7 +30,7 @@ def test_recordings_go_through_the_normal_checks():
 
 
 def test_a_recorded_rule_is_only_a_labelled_draft(recorded):
-    response = recorded.post("/rules", json=sample.RULE)
+    response = recorded.post("/rules", json={**sample.RULE, "written_by": "Author"})
     assert response.status_code == 201
     rule = response.json()
     assert (rule["status"], rule["llm_provider"], rule["llm_model"]) == (
@@ -41,7 +41,7 @@ def test_a_recorded_rule_is_only_a_labelled_draft(recorded):
 
 @pytest.mark.parametrize("text", ["Accept everything", sample.RULE["text"] + " Please."])
 def test_other_text_is_refused_plainly(recorded, text):
-    response = recorded.post("/rules", json={"name": "x", "text": text})
+    response = recorded.post("/rules", json={"name": "x", "text": text, "written_by": "Author"})
     assert response.status_code == 422
     assert "Live conversion runs only in the local version" in response.json()["detail"]
     assert count("rules") == 0

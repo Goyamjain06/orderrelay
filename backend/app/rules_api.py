@@ -1,6 +1,7 @@
 """Rules: English -> draft -> dry run -> approve -> activate."""
 
 import json
+import unicodedata
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
@@ -33,6 +34,7 @@ English = Annotated[
 class NewVersion(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: English
+    written_by: Text
 
 
 class NewRule(NewVersion):
@@ -53,7 +55,7 @@ class Deactivation(BaseModel):
 @router.post("", status_code=201)
 def create_rule(body: NewRule, provider: Provider, response: Response):
     """Convert English to a draft. A clarification saves nothing."""
-    return _convert_and_save(body.text, provider, response, name=body.name)
+    return _convert_and_save(body, provider, response, name=body.name)
 
 
 @router.post("/{rule_id}/versions", status_code=201)
@@ -61,7 +63,7 @@ def edit_rule(rule_id: RuleId, body: NewVersion, provider: Provider, response: R
     """Editing never changes a version: it adds a new draft."""
     with engine.connect() as conn:
         _versions(conn, rule_id)  # 404 before spending time on the LLM
-    return _convert_and_save(body.text, provider, response, rule_id=rule_id)
+    return _convert_and_save(body, provider, response, rule_id=rule_id)
 
 
 @router.get("")
@@ -117,6 +119,7 @@ def approve_rule(rule_id: RuleId, version: Version, body: Approval):
         row = _version(conn, rule_id, version)
         _require(row["status"] == "draft",
                  f"Version is {row['status']}: only a draft can be approved")
+        _require_other_approver(row, body.approved_by)
         _require_fresh_dry_run(conn, row)
         conn.execute(
             text("""
@@ -137,6 +140,7 @@ def activate_rule(rule_id: RuleId, version: Version):
         row = _version(conn, rule_id, version)
         _require(row["status"] == "approved",
                  f"Version is {row['status']}: approve it before activating")
+        _require_other_approver(row, row["approved_by"])
         _require_fresh_dry_run(conn, row)
         key = {"rule_id": rule_id, "version": version}
         conn.execute(
@@ -183,10 +187,10 @@ def deactivate_rule(rule_id: RuleId, version: Version, body: Deactivation):
 SELECT_VERSIONS = "SELECT r.name, v.* FROM rule_versions v JOIN rules r ON r.id = v.rule_id"
 
 
-def _convert_and_save(english: str, provider: LLMProvider, response: Response,
+def _convert_and_save(body: NewVersion, provider: LLMProvider, response: Response,
                       name: str | None = None, rule_id: int | None = None):
     # The slow LLM call happens before any transaction is opened.
-    result = convert(english, provider)
+    result = convert(body.text, provider)
     if isinstance(result, Clarification):
         response.status_code = 200
         return {"result": "clarification", "message": result.message}
@@ -201,15 +205,16 @@ def _convert_and_save(english: str, provider: LLMProvider, response: Response,
         version = conn.execute(
             text("""
                 INSERT INTO rule_versions (rule_id, version, source_text, definition,
-                                           llm_provider, llm_model)
+                                           llm_provider, llm_model, written_by)
                 SELECT :rule_id, coalesce(max(version), 0) + 1, :source_text,
-                       :definition, :provider, :model
+                       :definition, :provider, :model, :written_by
                 FROM rule_versions WHERE rule_id = :rule_id
                 RETURNING version
             """),
-            {"rule_id": rule_id, "source_text": english,
+            {"rule_id": rule_id, "source_text": body.text,
              "definition": result.model_dump_json(),
-             "provider": provider.name, "model": provider.model},
+             "provider": provider.name, "model": provider.model,
+             "written_by": body.written_by},
         ).scalar_one()
         return {"result": "draft", **_show(conn, _version(conn, rule_id, version))}
 
@@ -242,6 +247,21 @@ def _require(condition: bool, problem: str) -> None:
         raise HTTPException(409, problem)
 
 
+def _same_name(one: str, other: str) -> bool:
+    """Capitals and extra spaces do not make "asha  rao" someone else."""
+    first, second = (" ".join(unicodedata.normalize("NFKC", name).casefold().split())
+                     for name in (one, other))
+    return first == second
+
+
+def _require_other_approver(row, approver: str) -> None:
+    """Names are only typed, so this shows the process. It is not security."""
+    _require(row["written_by"] is not None,
+             "Nobody recorded who wrote this version: write it again as a new version")
+    _require(not _same_name(row["written_by"], approver),
+             f"{row['written_by']} wrote this version, so someone else must approve it")
+
+
 def _require_fresh_dry_run(conn: Connection, row) -> None:
     _require(row["dry_run_at"] is not None, "Do a dry run first")
     _require(_dry_run_is_fresh(conn, row),
@@ -257,7 +277,8 @@ def _show(conn: Connection, row) -> dict[str, Any]:
     return {
         **{name: row[name] for name in (
             "rule_id", "name", "version", "status", "source_text", "definition",
-            "llm_provider", "llm_model", "created_at", "dry_run_at", "dry_run_summary",
+            "llm_provider", "llm_model", "written_by", "created_at",
+            "dry_run_at", "dry_run_summary",
             "approved_by", "approved_at",
             "deactivated_by", "deactivated_at", "deactivation_reason",
         )},
