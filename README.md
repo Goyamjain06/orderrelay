@@ -168,7 +168,7 @@ Open the dashboard at **http://localhost:3000**. The API docs are at http://loca
 
 No rule is active at first, so all 1,000 replies wait for a person. To see automatic decisions:
 
-1. Open **Rules**. "Exact match" is ready as a draft. Click **Dry run**, type your name, then **Approve** and **Activate**.
+1. Open **Rules**. "Exact match" is ready as a draft. Click **Dry run**, type your name, then **Approve** and **Activate**. For a rule that you write yourself, the approval needs a different name.
 2. Load new replies. A rule affects only replies decided after it was activated.
 
 ```bash
@@ -307,12 +307,13 @@ Some mistakes are easy to miss, such as "more than" becoming "at least". That is
 - **Fields work in one direction.** "Up to 3 days late" never matches an early delivery.
 - **The dry run uses the worker's own decision code**, together with all other active rules. If the active rules change afterwards, the dry run is stale and must be repeated.
 - **`FOR UPDATE SKIP LOCKED` lets workers share the queue.** The row lock is the claim, so there is no "processing" status to clean up after a crash.
+- **The author cannot approve their own rule version.** Each version records who wrote it. The API and the page refuse an approval by the same name, ignoring capitals and extra spaces, and the audit log shows both names. A version from before this check has no recorded author and must be written again before it can be approved.
 - **History is never edited.** Rules are versioned, and a human review is stored next to the original decision.
 
 ## Limitations
 
 - **All data is synthetic.** It has not been tested with real orders or suppliers.
-- **There is no login.** Approver and reviewer names are just typed. Do not put the real app on the internet. The hosted demo is different: made-up data, limits, and a reset at every start.
+- **There is no login, so names are just typed.** The rule that the author and the approver must differ shows the process. It is not real security: anyone can type a second name. Do not put the real app on the internet. The hosted demo is different: made-up data, limits, and a reset at every start.
 - **AWS Bedrock is not tested on real AWS**, only with a mocked client. Ollama is the tested provider.
 - **The model makes mistakes**, as shown above.
 - **A hard crash does not count as an attempt.** A message that always crashes the worker would be retried for ever.
@@ -337,3 +338,8 @@ Some mistakes are easy to miss, such as "more than" becoming "at least". That is
 | `backend/app/newest_ack.py`, `why.py` | which answer is current, and the plain reason for each result |
 | `samples/` | the sample purchase order, the acknowledgment and its revision, to read |
 | `docs/demo-script.md` | a 2-minute demo script |
+| `.github/workflows/ci.yml` | runs the backend tests on Postgres and builds the frontend on every push |
+
+## License
+
+[MIT](LICENSE)
